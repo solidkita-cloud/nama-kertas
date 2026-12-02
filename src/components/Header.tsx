@@ -1,5 +1,5 @@
 import React from 'react';
-import { Feather, ArrowRight, PenLine, Volume2, VolumeX, Play, Pause, Sparkles, ShieldAlert, ShieldCheck, Lock, FileEdit } from 'lucide-react';
+import { Feather, ArrowRight, PenLine, Volume2, VolumeX, Play, Pause, Sparkles, ShieldAlert, ShieldCheck, Lock, FileEdit, Moon, Sun, BookOpen } from 'lucide-react';
 import type { User as UserType, Rasa } from '../types';
 import { audioEngine } from '../utils/audioEngine';
 
@@ -15,6 +15,9 @@ interface HeaderProps {
   onToggleAdmin: () => void;
   draftCount: number;
   onOpenDrafts: () => void;
+  isNightMode: boolean;
+  onToggleNightMode: () => void;
+  onOpenProfile: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -29,6 +32,9 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleAdmin,
   draftCount,
   onOpenDrafts,
+  isNightMode,
+  onToggleNightMode,
+  onOpenProfile,
 }) => {
   const [isPlaying, setIsPlaying] = React.useState(audioEngine.getIsPlaying());
   const [isMuted, setIsMuted] = React.useState(audioEngine.getIsMuted());
@@ -54,38 +60,57 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="w-full bg-[#F9F6EE] border-b border-[#EBE4D5] py-4">
+    <header className="w-full bg-[var(--nk-bg)] border-b border-[var(--nk-border-soft)] py-4 transition-colors duration-300">
       <div className="max-w-6xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         {/* Brand */}
         <div
           onClick={onGoHome}
           className="flex items-center gap-3 cursor-pointer select-none group"
         >
-          <div className="w-9 h-9 rounded-full border border-[#DED7C5] flex items-center justify-center bg-[#F4EFE3] text-[#172132] group-hover:scale-105 transition-transform">
+          <div className="w-9 h-9 rounded-full border border-[var(--nk-border-strong)] flex items-center justify-center bg-[var(--nk-hover)] text-[var(--nk-ink)] group-hover:scale-105 transition-transform">
             <Feather className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-baseline gap-2">
-              <h1 className="font-editorial text-xl font-bold text-[#172132] leading-tight tracking-tight">
+              <h1 className="font-editorial text-xl font-bold text-[var(--nk-ink)] leading-tight tracking-tight">
                 Nama Kertas
               </h1>
-              <span className="font-script text-base text-[#3E5C76] opacity-75 hidden sm:inline">
+              <span className="font-script text-base text-[var(--nk-script)] opacity-80 hidden sm:inline">
                 catatan hati
               </span>
             </div>
-            <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A746A] font-sans font-medium">
+            <p className="text-[10px] uppercase tracking-[0.18em] text-[var(--nk-muted)] font-sans font-medium">
               SURAT YANG DITINGGAL DI MEJA
             </p>
           </div>
         </div>
 
         {/* Right Action Bar */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Mode Biru Malam Toggle */}
+          <button
+            onClick={onToggleNightMode}
+            title={isNightMode ? 'Ganti ke Mode Kertas Terang' : 'Ganti ke Mode Biru Malam'}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
+          >
+            {isNightMode ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-300" />
+                <span className="hidden md:inline text-[11px]">Kertas</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-[#3E5C76]" />
+                <span className="hidden md:inline text-[11px]">Malam</span>
+              </>
+            )}
+          </button>
+
           {/* Subtle Ambient Player */}
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#E0D9C8] text-xs text-[#524E48] bg-[#FDFCFA]">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)]">
             <button
               onClick={togglePlay}
-              className="hover:text-[#172132] cursor-pointer flex items-center gap-1 text-[11px]"
+              className="hover:text-[var(--nk-ink)] cursor-pointer flex items-center gap-1 text-[11px]"
               title={isPlaying ? 'Jeda Ambien' : 'Putar Ambien'}
             >
               {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3 fill-current" />}
@@ -98,15 +123,22 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* User Pen Name Pill */}
-          <div className="px-3.5 py-1.5 rounded-full border border-[#E0D9C8] text-xs text-[#524E48] bg-[#FDFCFA]">
-            Nama kertas: <strong className="font-semibold text-[#172132]">{currentUser.paperName}</strong>
-          </div>
+          {/* User Pen Name Pill -> Opens Lemari Kertas */}
+          <button
+            onClick={onOpenProfile}
+            title="Buka Lemari Kertas (Suratku, Draf & Simpanan)"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
+          >
+            <BookOpen className="w-3 h-3 opacity-70" />
+            <span>
+              Nama kertas: <strong className="font-semibold text-[var(--nk-ink)]">{currentUser.paperName}</strong>
+            </span>
+          </button>
 
           {/* Change Pen Name Button */}
           <button
             onClick={onOpenRename}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#E0D9C8] text-xs text-[#524E48] hover:bg-[#F2ECE0] transition-colors cursor-pointer bg-[#FDFCFA]"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer bg-[var(--nk-surface-soft)]"
           >
             <ArrowRight className="w-3 h-3" />
             <span>Ganti nama</span>
@@ -127,7 +159,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Write Button */}
           <button
             onClick={onOpenWrite}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#172132] text-white text-xs font-medium hover:bg-[#23314A] transition-all cursor-pointer shadow-xs"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-xs font-medium hover:bg-[var(--nk-btn-hover)] transition-all cursor-pointer shadow-xs"
           >
             <PenLine className="w-3.5 h-3.5" />
             <span>Tulis</span>
@@ -141,7 +173,7 @@ export const Header: React.FC<HeaderProps> = ({
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer border ${
                 quarantineCount > 0
                   ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
-                  : 'border-[#E0D9C8] text-[#7A746A] hover:bg-[#F2ECE0] bg-[#FDFCFA]'
+                  : 'border-[var(--nk-border)] text-[var(--nk-muted)] hover:bg-[var(--nk-hover)] bg-[var(--nk-surface-soft)]'
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
@@ -154,7 +186,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={onToggleAdmin}
               title="Mode Kurator Meja Aktif (Klik untuk keluar)"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer border bg-[#172132] text-amber-300 border-[#172132] shadow-xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer border bg-[#172132] text-amber-300 border-amber-500/40 shadow-xs"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
               <span>Kurator (Aktif) • Keluar</span>
@@ -163,7 +195,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={onToggleAdmin}
               title="Akses Kurator (Rahasia)"
-              className="p-1.5 rounded-full text-[#8A847A] hover:text-[#172132] hover:bg-[#F2ECE0] transition-all cursor-pointer opacity-30 hover:opacity-100"
+              className="p-1.5 rounded-full text-[var(--nk-faint)] hover:text-[var(--nk-ink)] hover:bg-[var(--nk-hover)] transition-all cursor-pointer opacity-30 hover:opacity-100"
             >
               <Lock className="w-3 h-3" />
             </button>
@@ -173,7 +205,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={onReplayIntro}
             title="Lihat kembali pembuka latin Nama Kertas"
-            className="p-1.5 rounded-full text-[#7A746A] hover:text-[#172132] hover:bg-[#F2ECE0] transition-colors cursor-pointer"
+            className="p-1.5 rounded-full text-[var(--nk-muted)] hover:text-[var(--nk-ink)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
           </button>

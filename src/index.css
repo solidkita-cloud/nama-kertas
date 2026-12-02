@@ -29,14 +29,61 @@
   background: rgba(120, 110, 95, 0.45);
 }
 
+:root {
+  --nk-bg: #F9F6EE;
+  --nk-card: #FFFFFF;
+  --nk-surface: #FAF7F0;
+  --nk-surface-soft: #FDFCFA;
+  --nk-hover: #F2ECE0;
+  --nk-border: #E8E2D2;
+  --nk-border-strong: #DCD5C3;
+  --nk-border-soft: #EBE4D5;
+  --nk-divider: #F0EBE1;
+  --nk-ink: #172132;
+  --nk-text: #413D38;
+  --nk-body: #2B2724;
+  --nk-secondary: #524E48;
+  --nk-muted: #7A746A;
+  --nk-faint: #8A847A;
+  --nk-btn-bg: #172132;
+  --nk-btn-text: #FFFFFF;
+  --nk-btn-hover: #23314A;
+  --nk-script: #2C4A63;
+  --nk-watermark: rgba(23, 33, 50, 0.035);
+}
+
+html.night-mode {
+  --nk-bg: #131E33;
+  --nk-card: #1B2942;
+  --nk-surface: #162338;
+  --nk-surface-soft: #1F2F4C;
+  --nk-hover: #253759;
+  --nk-border: #2B3D5E;
+  --nk-border-strong: #364C73;
+  --nk-border-soft: #243554;
+  --nk-divider: #263857;
+  --nk-ink: #F5EFE4;
+  --nk-text: #E5DEC9;
+  --nk-body: #EDE6D8;
+  --nk-secondary: #C7D0DE;
+  --nk-muted: #9AA8BF;
+  --nk-faint: #7E8EA8;
+  --nk-btn-bg: #E8DFCE;
+  --nk-btn-text: #131E33;
+  --nk-btn-hover: #F7F2E8;
+  --nk-script: #92B8DE;
+  --nk-watermark: rgba(245, 239, 228, 0.04);
+}
+
 body {
-  background-color: #F9F6EE;
-  color: #172132;
+  background-color: var(--nk-bg);
+  color: var(--nk-ink);
   font-family: var(--font-sans);
   margin: 0;
   padding: 0;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 .font-serif {

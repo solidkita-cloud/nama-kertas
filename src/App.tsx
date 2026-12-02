@@ -3,6 +3,7 @@ import {
   type Rasa,
   type Story,
   type Reply,
+  type ReplyReport,
   type User as UserType,
   type StoryVisibility,
   type QuarantineDetails,
@@ -15,6 +16,7 @@ import { StoryCard } from './components/StoryCard';
 import { StoryReader } from './components/StoryReader';
 import { WriteEditor } from './components/WriteEditor';
 import { QuarantineView } from './components/QuarantineView';
+import { MyPaperProfile } from './components/MyPaperProfile';
 import { BottomPhilosophyCards } from './components/BottomPhilosophyCards';
 import { RenameModal } from './components/RenameModal';
 import { AgeGateModal } from './components/AgeGateModal';
@@ -27,11 +29,18 @@ import {
   getStories,
   saveStory as saveStoryToDb,
   deleteStory as deleteStoryFromDb,
+  getReplies,
   addReply as addReplyToDb,
+  deleteReply as deleteReplyFromDb,
+  reportReply as reportReplyToDb,
+  getReportedReplies,
+  dismissReport as dismissReportFromDb,
   getLocalDrafts,
+  getSavedStoryIds,
+  setSavedStoryIds,
 } from './services/storyService';
 
-function sanitizeStories(list: Story[]): Story[] {
+function sanitizeStories(list: Story[], savedIds: string[] = []): Story[] {
   // Deduplikasi awal: hilangkan cerita ganda (berdasarkan judul + nama kertas)
   const seen = new Set<string>();
   const uniqueList = list.filter((story) => {
@@ -42,26 +51,29 @@ function sanitizeStories(list: Story[]): Story[] {
   });
 
   return uniqueList.map((story) => {
-    if (story.visibility === 'QUARANTINED') return story;
-    const safety = inspectContent(story.title || '', story.content || '');
+    const withSaved = { ...story, isSaved: savedIds.includes(story.id) };
+    if (withSaved.visibility === 'QUARANTINED') return withSaved;
+    const safety = inspectContent(withSaved.title || '', withSaved.content || '');
     if (safety.isQuarantined) {
       return {
-        ...story,
+        ...withSaved,
         visibility: 'QUARANTINED' as StoryVisibility,
         quarantineDetails: {
           category: safety.category || 'TERLARANG',
           categoryLabel: safety.categoryLabel || 'Konten Terlarang',
           reason: safety.reasonText,
           matchedWords: safety.matchedKeywords,
-          quarantinedAt: story.createdAt,
+          quarantinedAt: withSaved.createdAt,
         },
       };
     }
-    return story;
+    return withSaved;
   });
 }
 
 const LOCAL_MY_STORIES_KEY = 'nama_kertas_my_story_ids_v1';
+const NIGHT_MODE_KEY = 'nama_kertas_night_mode_v1';
+const PAGE_BATCH_SIZE = 9;
 
 function getInitialUser(): UserType {
   const saved = localStorage.getItem('nama_kertas_user_v2');
@@ -96,15 +108,48 @@ function getInitialUser(): UserType {
   };
 }
 
+function getInitialDeepLinkId(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('surat');
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
-  const [showIntro, setShowIntro] = useState(true);
-  const [currentView, setCurrentView] = useState<'FEED' | 'READER' | 'WRITE' | 'QUARANTINE'>('FEED');
+  const initialDeepLinkId = getInitialDeepLinkId();
+  const [showIntro, setShowIntro] = useState(!initialDeepLinkId);
+  const [currentView, setCurrentView] = useState<'FEED' | 'READER' | 'WRITE' | 'QUARANTINE' | 'PROFILE'>('FEED');
   const [selectedStory, setSelectedStory] = useState<Story | null>(null);
   const [selectedRasaFilter, setSelectedRasaFilter] = useState<Rasa | 'ALL'>('ALL');
   const [onlySavedFilter, setOnlySavedFilter] = useState(false);
   const [onlyDraftsFilter, setOnlyDraftsFilter] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_BATCH_SIZE);
   const [draftToEdit, setDraftToEdit] = useState<Story | null>(null);
   const [localDrafts, setLocalDrafts] = useState<Story[]>(() => getLocalDrafts());
+  const [isNightMode, setIsNightMode] = useState<boolean>(() => {
+    return localStorage.getItem(NIGHT_MODE_KEY) === 'true';
+  });
+  const [savedIds, setSavedIds] = useState<string[]>(() => {
+    const fromKey = getSavedStoryIds();
+    if (fromKey.length > 0) return fromKey;
+    try {
+      const saved = localStorage.getItem('nama_kertas_stories_v2');
+      if (saved) {
+        const parsed: Story[] = JSON.parse(saved);
+        const migrated = parsed.filter((s) => s.isSaved).map((s) => s.id);
+        if (migrated.length > 0) {
+          setSavedStoryIds(migrated);
+          return migrated;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
   const [myStoryIds, setMyStoryIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(LOCAL_MY_STORIES_KEY);
@@ -124,11 +169,11 @@ export function App() {
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
 
-  // Stories & Replies state
+  // Stories, Replies & Reports state
   const [stories, setStories] = useState<Story[]>(() => {
     const saved = localStorage.getItem('nama_kertas_stories_v2');
     const parsed: Story[] = saved ? JSON.parse(saved) : INITIAL_STORIES;
-    return sanitizeStories(parsed);
+    return sanitizeStories(parsed, getSavedStoryIds());
   });
 
   const [replies, setReplies] = useState<Reply[]>(() => {
@@ -136,8 +181,16 @@ export function App() {
     return saved ? JSON.parse(saved) : INITIAL_REPLIES;
   });
 
+  const [reportedReplies, setReportedReplies] = useState<ReplyReport[]>([]);
+
   // User state (Setiap perangkat dijamin memiliki ID unik anonim)
   const [currentUser, setCurrentUser] = useState<UserType>(() => getInitialUser());
+
+  // Apply Night Mode class ke <html>
+  useEffect(() => {
+    document.documentElement.classList.toggle('night-mode', isNightMode);
+    localStorage.setItem(NIGHT_MODE_KEY, String(isNightMode));
+  }, [isNightMode]);
 
   // Shortcut keyboard rahasia untuk buka Kunci Kurator (Ctrl + Shift + A)
   useEffect(() => {
@@ -160,14 +213,81 @@ export function App() {
     }
   }, [showIntro, currentUser.isAdultVerified]);
 
-  // Load from Firestore on mount (with auto-sanitization)
+  // Deep link opener & Browser Back/Forward support
+  useEffect(() => {
+    if (initialDeepLinkId && stories.length > 0 && !selectedStory && currentView === 'FEED') {
+      const target = stories.find((s) => s.id === initialDeepLinkId);
+      if (target) {
+        setSelectedStory(target);
+        setCurrentView('READER');
+      }
+    }
+  }, [initialDeepLinkId, stories, selectedStory, currentView]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const id = getInitialDeepLinkId();
+      if (id) {
+        const target = stories.find((s) => s.id === id);
+        if (target) {
+          setSelectedStory(target);
+          setCurrentView('READER');
+          return;
+        }
+      }
+      setSelectedStory(null);
+      setCurrentView('FEED');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [stories]);
+
+  // Load from Firestore on mount (with auto-sanitization & persistent saved flags)
   useEffect(() => {
     getStories().then((fetched) => {
       if (fetched && fetched.length > 0) {
-        setStories(sanitizeStories(fetched));
+        const sanitized = sanitizeStories(fetched, getSavedStoryIds());
+        setStories(sanitized);
+        const linkId = getInitialDeepLinkId();
+        if (linkId) {
+          const freshMatch = sanitized.find((s) => s.id === linkId);
+          if (freshMatch) {
+            setSelectedStory(freshMatch);
+            setCurrentView('READER');
+          }
+        }
       }
     });
   }, []);
+
+  // Fetch replies from Firestore whenever a story is opened in StoryReader
+  useEffect(() => {
+    if (currentView === 'READER' && selectedStory?.id) {
+      const targetId = selectedStory.id;
+      getReplies(targetId).then((fetchedReplies) => {
+        if (fetchedReplies.length > 0) {
+          setReplies((prev) => {
+            const otherReplies = prev.filter((r) => r.storyId !== targetId);
+            const seen = new Set(fetchedReplies.map((r) => r.id));
+            const uniqueLocal = prev.filter((r) => r.storyId === targetId && !seen.has(r.id));
+            return [...fetchedReplies, ...uniqueLocal, ...otherReplies];
+          });
+        }
+      });
+    }
+  }, [currentView, selectedStory?.id]);
+
+  // Load reported replies when Admin opens Kurator / Quarantine
+  useEffect(() => {
+    if (currentUser.isAdmin) {
+      getReportedReplies().then(setReportedReplies);
+    }
+  }, [currentUser.isAdmin, currentView]);
+
+  // Reset pagination batch when filter/search changes
+  useEffect(() => {
+    setVisibleCount(PAGE_BATCH_SIZE);
+  }, [selectedRasaFilter, onlySavedFilter, onlyDraftsFilter, searchQuery]);
 
   // Sync state to local storage
   useEffect(() => {
@@ -189,9 +309,32 @@ export function App() {
     storiesSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  // Bookmark story
+  const openStory = (story: Story) => {
+    setSelectedStory(story);
+    setCurrentView('READER');
+    const url = `${window.location.pathname}?surat=${encodeURIComponent(story.id)}`;
+    if (window.location.search !== `?surat=${encodeURIComponent(story.id)}`) {
+      window.history.pushState(null, '', url);
+    }
+  };
+
+  const closeToFeed = () => {
+    setSelectedStory(null);
+    setCurrentView('FEED');
+    if (window.location.search) {
+      window.history.pushState(null, '', window.location.pathname);
+    }
+  };
+
+  // Bookmark story (awet di localStorage)
   const handleToggleSave = (storyId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    setSavedIds((prevIds) => {
+      const exists = prevIds.includes(storyId);
+      const nextIds = exists ? prevIds.filter((id) => id !== storyId) : [...prevIds, storyId];
+      setSavedStoryIds(nextIds);
+      return nextIds;
+    });
     setStories((prev) =>
       prev.map((s) => (s.id === storyId ? { ...s, isSaved: !s.isSaved } : s))
     );
@@ -200,11 +343,14 @@ export function App() {
     }
   };
 
-  // Delete from quarantine
+  // Delete from quarantine or feed
   const handleDeleteStory = (storyId: string) => {
     deleteStoryFromDb(storyId);
     setStories((prev) => prev.filter((s) => s.id !== storyId));
     setLocalDrafts((prev) => prev.filter((d) => d.id !== storyId));
+    if (selectedStory?.id === storyId) {
+      closeToFeed();
+    }
   };
 
   // Add Reply
@@ -236,7 +382,42 @@ export function App() {
     });
   };
 
-  // Publish Story
+  // Report Reply -> Masuk antrean Kurator
+  const handleReportReply = (reply: Reply, reason: string) => {
+    const storyTitle = stories.find((s) => s.id === reply.storyId)?.title || 'Tanpa Judul';
+    reportReplyToDb({
+      replyId: reply.id,
+      storyId: reply.storyId,
+      storyTitle,
+      replyContent: reply.content,
+      replyAuthorPaperName: reply.authorPaperName,
+      reporterPaperName: currentUser.paperName,
+      reason,
+      createdAt: new Intl.DateTimeFormat('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date()),
+    }).then((created) => {
+      setReportedReplies((prev) => [created, ...prev]);
+    });
+  };
+
+  const handleDeleteReportedReply = (report: ReplyReport) => {
+    deleteReplyFromDb(report.replyId);
+    dismissReportFromDb(report.id);
+    setReplies((prev) => prev.filter((r) => r.id !== report.replyId));
+    setReportedReplies((prev) => prev.filter((r) => r.id !== report.id));
+  };
+
+  const handleDismissReport = (reportId: string) => {
+    dismissReportFromDb(reportId);
+    setReportedReplies((prev) => prev.filter((r) => r.id !== reportId));
+  };
+
+  // Publish / Update Story
   const handlePublishStory = (data: {
     id?: string;
     title: string;
@@ -257,12 +438,21 @@ export function App() {
       TENANG: 'Kertas Pagi',
     };
 
+    const existingPublished = data.id && !data.id.startsWith('draft-')
+      ? stories.find((s) => s.id === data.id)
+      : undefined;
+
     const targetId = data.id || (data.visibility === 'DRAFT' ? `draft-${Date.now()}` : `story-${Date.now()}`);
+    const nowShort = new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date());
 
     const newStory: Story = {
       id: targetId,
-      authorPaperName: currentUser.paperName,
-      authorId: currentUser.id,
+      authorPaperName: existingPublished ? existingPublished.authorPaperName : currentUser.paperName,
+      authorId: existingPublished ? existingPublished.authorId : currentUser.id,
       title: data.title || 'Tanpa Judul',
       content: data.content,
       rasa: data.rasa,
@@ -270,19 +460,18 @@ export function App() {
       visibility: data.visibility,
       allowReplies: data.allowReplies,
       readingTimeMinutes,
-      createdAt: new Intl.DateTimeFormat('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      }).format(new Date()),
-      isSaved: false,
+      createdAt: existingPublished ? existingPublished.createdAt : nowShort,
+      updatedAt: existingPublished ? nowShort : undefined,
+      isSaved: savedIds.includes(targetId),
       quarantineDetails: data.quarantineDetails,
     };
 
     saveStoryToDb(newStory).then((saved) => {
       setLocalDrafts(getLocalDrafts());
       if (data.visibility !== 'DRAFT') {
-        setStories((prev) => [saved, ...prev.filter((s) => s.id !== targetId)]);
+        const merged = { ...saved, isSaved: savedIds.includes(saved.id) };
+        setStories((prev) => [merged, ...prev.filter((s) => s.id !== targetId && s.id !== saved.id)]);
+        setSelectedStory((curr) => (curr?.id === targetId ? merged : curr));
         setMyStoryIds((prev) => {
           const updated = Array.from(new Set([...prev, targetId, saved.id]));
           localStorage.setItem(LOCAL_MY_STORIES_KEY, JSON.stringify(updated));
@@ -300,8 +489,7 @@ export function App() {
       alert('Draf berhasil disimpan di perangkat ini. Hanya kamu di perangkat ini yang dapat melihat dan melanjutkannya.');
     } else {
       setDraftToEdit(null);
-      setSelectedStory(newStory);
-      setCurrentView('READER');
+      openStory(newStory);
     }
   };
 
@@ -309,18 +497,29 @@ export function App() {
   const quarantinedStories = stories.filter((s) => s.visibility === 'QUARANTINED');
 
   // Filtered stories (EXCLUDE QUARANTINED and DRAFT from public feed, Defense-in-Depth against toxic content)
-  const filteredStories = onlyDraftsFilter
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredStories = (onlyDraftsFilter
     ? localDrafts
     : stories.filter((story) => {
         if (story.visibility === 'QUARANTINED' || story.visibility === 'DRAFT') return false;
         const safety = inspectContent(story.title || '', story.content || '');
         if (safety.isQuarantined) return false;
-        if (onlySavedFilter && !story.isSaved) return false;
+        if (onlySavedFilter && !savedIds.includes(story.id)) return false;
         if (selectedRasaFilter !== 'ALL' && story.rasa !== selectedRasaFilter) return false;
         return true;
-      });
+      })
+  ).filter((story) => {
+    if (!normalizedQuery) return true;
+    return (
+      (story.title || '').toLowerCase().includes(normalizedQuery) ||
+      (story.content || '').toLowerCase().includes(normalizedQuery) ||
+      (story.authorPaperName || '').toLowerCase().includes(normalizedQuery)
+    );
+  });
 
-  const savedCount = stories.filter((s) => s.isSaved && s.visibility !== 'QUARANTINED').length;
+  const visibleStories = filteredStories.slice(0, visibleCount);
+  const hasMoreStories = filteredStories.length > visibleCount;
+  const savedCount = stories.filter((s) => savedIds.includes(s.id) && s.visibility !== 'QUARANTINED').length;
 
   // Indeks dan navigasi cerita sebelumnya / selanjutnya di atas meja
   const currentStoryIndex = selectedStory
@@ -333,7 +532,7 @@ export function App() {
       : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9F6EE] text-[#172132] font-sans antialiased selection:bg-[#E2D8C3]">
+    <div className="min-h-screen flex flex-col bg-[var(--nk-bg)] text-[var(--nk-ink)] font-sans antialiased selection:bg-[#E2D8C3] selection:text-[#172132] transition-colors duration-300">
       {/* 0. INTRO SPLASH ("sruuttt.... warna cream kertas, tulisan latin sambung Nama Kertas, lalu terbang") */}
       {showIntro && (
         <PaperIntroSplash onComplete={() => setShowIntro(false)} />
@@ -344,30 +543,35 @@ export function App() {
         currentUser={currentUser}
         onOpenRename={() => setIsRenameOpen(true)}
         onOpenWrite={() => {
-          setSelectedStory(null);
           setDraftToEdit(null);
+          setSelectedStory(null);
+          if (window.location.search) {
+            window.history.pushState(null, '', window.location.pathname);
+          }
           setCurrentView('WRITE');
         }}
         onGoHome={() => {
-          setSelectedStory(null);
           setOnlyDraftsFilter(false);
           setOnlySavedFilter(false);
-          setCurrentView('FEED');
+          setSearchQuery('');
+          closeToFeed();
         }}
         onReplayIntro={() => setShowIntro(true)}
         onOpenQuarantine={() => {
           setSelectedStory(null);
+          if (window.location.search) {
+            window.history.pushState(null, '', window.location.pathname);
+          }
           setCurrentView('QUARANTINE');
         }}
-        quarantineCount={quarantinedStories.length}
+        quarantineCount={quarantinedStories.length + reportedReplies.length}
         draftCount={localDrafts.length}
         onOpenDrafts={() => {
-          setSelectedStory(null);
           setOnlyDraftsFilter(true);
           setOnlySavedFilter(false);
           setSelectedRasaFilter('ALL');
-          setCurrentView('FEED');
-          scrollToStories();
+          closeToFeed();
+          setTimeout(scrollToStories, 60);
         }}
         currentAmbientRasa={
           selectedStory ? selectedStory.rasa : selectedRasaFilter !== 'ALL' ? selectedRasaFilter : 'GUNJING'
@@ -381,6 +585,15 @@ export function App() {
             setIsAdminModalOpen(true);
           }
         }}
+        isNightMode={isNightMode}
+        onToggleNightMode={() => setIsNightMode((prev) => !prev)}
+        onOpenProfile={() => {
+          setSelectedStory(null);
+          if (window.location.search) {
+            window.history.pushState(null, '', window.location.pathname);
+          }
+          setCurrentView('PROFILE');
+        }}
       />
 
       {/* Main Body */}
@@ -389,40 +602,38 @@ export function App() {
           /* VIEW: SATU CERITA, SATU LAYAR (dengan auto-check keamanan konten) */
           inspectContent(selectedStory.title || '', selectedStory.content || '').isQuarantined && !currentUser.isAdmin ? (
             <div className="py-20 text-center max-w-md mx-auto space-y-4">
-              <p className="font-serif italic text-sm text-red-700">
+              <p className="font-serif italic text-sm text-red-500">
                 Surat ini telah dipindahkan ke ruang karantina karena melanggar etika kertas (terdeteksi ujaran terlarang/SARA).
               </p>
               <button
-                onClick={() => {
-                  setSelectedStory(null);
-                  setCurrentView('FEED');
-                }}
-                className="px-5 py-2 rounded-full bg-[#172132] text-white text-xs cursor-pointer"
+                onClick={closeToFeed}
+                className="px-5 py-2 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-xs cursor-pointer"
               >
                 Kembali ke Beranda
               </button>
             </div>
           ) : (
             <StoryReader
-              story={selectedStory}
+              story={{ ...selectedStory, isSaved: savedIds.includes(selectedStory.id) }}
               replies={replies.filter((r) => r.storyId === selectedStory.id)}
               currentUser={currentUser}
               myPublishedStoryIds={myStoryIds}
-              onBack={() => {
-                setSelectedStory(null);
-                setCurrentView('FEED');
-              }}
+              onBack={closeToFeed}
               onToggleSave={handleToggleSave}
               onAddReply={handleAddReply}
+              onReportReply={handleReportReply}
               onRequestLogin={() => setIsRenameOpen(true)}
               onDeleteStory={handleDeleteStory}
+              onEditStory={(storyToEdit) => {
+                setDraftToEdit(storyToEdit);
+                setCurrentView('WRITE');
+              }}
+              isNightMode={isNightMode}
               prevStory={prevStory}
               nextStory={nextStory}
               currentIndex={currentStoryIndex}
               totalStories={filteredStories.length}
-              onNavigateStory={(nextS) => {
-                setSelectedStory(nextS);
-              }}
+              onNavigateStory={(nextS) => openStory(nextS)}
             />
           )
         ) : currentView === 'WRITE' ? (
@@ -432,7 +643,7 @@ export function App() {
             onPublishStory={handlePublishStory}
             onBack={() => {
               setDraftToEdit(null);
-              setCurrentView('FEED');
+              closeToFeed();
             }}
             onOpenSupport={() => setIsSupportOpen(true)}
             onViewQuarantine={() => setCurrentView('QUARANTINE')}
@@ -440,29 +651,58 @@ export function App() {
             availableDrafts={localDrafts}
             onSelectDraft={(d) => setDraftToEdit(d)}
           />
+        ) : currentView === 'PROFILE' ? (
+          /* VIEW: LEMARI KERTAS PENULIS */
+          <MyPaperProfile
+            currentUser={currentUser}
+            myPublishedStoryIds={myStoryIds}
+            localDrafts={localDrafts}
+            onUpdatePaperName={(newName) =>
+              setCurrentUser((prev) => ({
+                ...prev,
+                paperName: newName,
+                paperNameLastChanged: 'Baru saja diubah',
+              }))
+            }
+            stories={stories}
+            onSelectStory={(s) => openStory(s)}
+            onEditDraft={(d) => {
+              setDraftToEdit(d);
+              setCurrentView('WRITE');
+            }}
+            onToggleSave={handleToggleSave}
+            onDeleteStory={(id, e) => {
+              e.stopPropagation();
+              handleDeleteStory(id);
+            }}
+            onBack={closeToFeed}
+          />
         ) : currentView === 'QUARANTINE' ? (
           /* VIEW: RUANG KARANTINA BERLAPIS (KHUSUS ADMIN) */
           currentUser.isAdmin ? (
             <QuarantineView
               quarantinedStories={quarantinedStories}
-              onBack={() => setCurrentView('FEED')}
+              reportedReplies={reportedReplies}
+              onBack={closeToFeed}
               onDeleteStory={handleDeleteStory}
+              onDeleteReportedReply={handleDeleteReportedReply}
+              onDismissReport={handleDismissReport}
             />
           ) : (
             <div className="py-20 text-center max-w-md mx-auto space-y-4">
-              <p className="font-serif italic text-sm text-[#7A746A]">
+              <p className="font-serif italic text-sm text-[var(--nk-muted)]">
                 Ruang Karantina hanya dapat diakses oleh Kurator / Admin resmi.
               </p>
               <button
-                onClick={() => setCurrentView('FEED')}
-                className="px-5 py-2 rounded-full bg-[#172132] text-white text-xs cursor-pointer"
+                onClick={closeToFeed}
+                className="px-5 py-2 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-xs cursor-pointer"
               >
                 Kembali ke Beranda
               </button>
             </div>
           )
         ) : (
-          /* VIEW: FEED (EXACTLY MATCHING THE USER'S SCREENSHOTS) */
+          /* VIEW: FEED */
           <>
             {/* 1. Hero Section */}
             <HeroSection
@@ -473,7 +713,7 @@ export function App() {
               onScrollToStories={scrollToStories}
             />
 
-            {/* 2. Filter Rasa & Stories List (Kenali Rasamu menyatu langsung di sini) */}
+            {/* 2. Filter Rasa & Stories List */}
             <section ref={storiesSectionRef} className="py-12 max-w-6xl mx-auto px-5 sm:px-8 space-y-8">
               <FilterRasaBar
                 selectedRasa={selectedRasaFilter}
@@ -495,32 +735,33 @@ export function App() {
                   setOnlyDraftsFilter(!onlyDraftsFilter);
                   setOnlySavedFilter(false);
                 }}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
               />
 
               {onlySavedFilter && (
-                <div className="text-xs text-[#7A746A] italic">
+                <div className="text-xs text-[var(--nk-muted)] italic">
                   Menampilkan cerita yang kamu simpan ({filteredStories.length})
                 </div>
               )}
 
               {/* Story Cards Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pt-2">
-                {filteredStories.length === 0 ? (
-                  <div className="col-span-full py-16 text-center italic text-xs text-[#8A847A] border border-dashed border-[#DCD5C3] rounded-2xl p-8 bg-white/40">
+                {visibleStories.length === 0 ? (
+                  <div className="col-span-full py-16 text-center italic text-xs text-[var(--nk-faint)] border border-dashed border-[var(--nk-border-strong)] rounded-2xl p-8 bg-[var(--nk-surface)]">
                     {onlyDraftsFilter
                       ? 'Kamu belum memiliki draf tersimpan.'
-                      : 'Belum ada cerita dengan rasa ini. Kamu bisa menjadi yang pertama menaruh cerita.'}
+                      : normalizedQuery
+                        ? `Tidak ada surat yang cocok dengan kata "${searchQuery}".`
+                        : 'Belum ada cerita dengan rasa ini. Kamu bisa menjadi yang pertama menaruh cerita.'}
                   </div>
                 ) : (
-                  filteredStories.map((story) => (
+                  visibleStories.map((story) => (
                     <StoryCard
                       key={story.id}
-                      story={story}
+                      story={{ ...story, isSaved: savedIds.includes(story.id) }}
                       currentUser={currentUser}
-                      onSelect={(s) => {
-                        setSelectedStory(s);
-                        setCurrentView('READER');
-                      }}
+                      onSelect={(s) => openStory(s)}
                       onToggleSave={handleToggleSave}
                       onDeleteStory={handleDeleteStory}
                       onEditDraft={(draft) => {
@@ -531,6 +772,18 @@ export function App() {
                   ))
                 )}
               </div>
+
+              {/* Pagination ("Lihat lembaran lebih lama") */}
+              {hasMoreStories && (
+                <div className="pt-4 flex justify-center">
+                  <button
+                    onClick={() => setVisibleCount((prev) => prev + PAGE_BATCH_SIZE)}
+                    className="px-6 py-2.5 rounded-full border border-[var(--nk-border-strong)] bg-[var(--nk-card)] text-xs font-medium text-[var(--nk-text)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer shadow-2xs"
+                  >
+                    Buka lembaran lebih lama ({filteredStories.length - visibleCount} surat tersisa)
+                  </button>
+                </div>
+              )}
             </section>
 
             {/* 4. Bottom Philosophy Cards & Footer */}
@@ -564,14 +817,14 @@ export function App() {
           alert('Terima kasih. Nama Kertas mematuhi aturan usia 18+ (PP 17/2025). Kamu dialihkan.');
           window.location.href = 'https://www.google.com';
         }}
-        isNightMode={false}
+        isNightMode={isNightMode}
       />
 
       {/* Support / Crisis Modal */}
       <SupportModal
         isOpen={isSupportOpen}
         onClose={() => setIsSupportOpen(false)}
-        isNightMode={false}
+        isNightMode={isNightMode}
       />
 
       {/* Admin Login Modal (Dilindungi Kata Sandi) */}

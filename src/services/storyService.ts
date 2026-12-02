@@ -7,16 +7,35 @@ import {
   doc,
   query,
   where,
-  orderBy,
   serverTimestamp,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from '../firebase';
-import type { Story, Reply } from '../types';
+import type { Story, Reply, ReplyReport } from '../types';
 import { INITIAL_STORIES, INITIAL_REPLIES } from '../data/initialStories';
 
 const LOCAL_STORIES_KEY = 'nama_kertas_stories_v2';
 const LOCAL_REPLIES_KEY = 'nama_kertas_replies_v2';
 const LOCAL_DRAFTS_KEY = 'nama_kertas_local_drafts_v1';
+const LOCAL_SAVED_IDS_KEY = 'nama_kertas_saved_ids_v1';
+const LOCAL_REPORTS_KEY = 'nama_kertas_reports_v1';
+
+// 0. Local Bookmarks Management (Awet di perangkat pengguna)
+export function getSavedStoryIds(): string[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_SAVED_IDS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setSavedStoryIds(ids: string[]): void {
+  try {
+    localStorage.setItem(LOCAL_SAVED_IDS_KEY, JSON.stringify(Array.from(new Set(ids))));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 // 0. Local Drafts Management (100% di perangkat ini saja, tidak pernah dikirim ke Firestore)
 export function getLocalDrafts(): Story[] {
@@ -90,8 +109,7 @@ export async function getStories(): Promise<Story[]> {
   if (isFirebaseConfigured && db) {
     try {
       const colRef = collection(db, 'stories');
-      const q = query(colRef, orderBy('createdAt', 'desc'));
-      const snapshot = await getDocs(q);
+      const snapshot = await getDocs(colRef);
 
       if (!snapshot.empty) {
         const rawList = snapshot.docs
@@ -99,7 +117,10 @@ export async function getStories(): Promise<Story[]> {
             id: docSnap.id,
             ...docSnap.data(),
           }))
-          .filter((s: any) => s.visibility !== 'DRAFT') as Story[];
+          .filter((s: any) => s.visibility !== 'DRAFT') as (Story & { serverCreatedAt?: { seconds?: number } })[];
+
+        // Urutkan berdasarkan serverCreatedAt terbaru (kronologis asli)
+        rawList.sort((a, b) => (b.serverCreatedAt?.seconds || 0) - (a.serverCreatedAt?.seconds || 0));
 
         // Anti-Duplikasi: pastikan tidak ada cerita yang muncul ganda (berdasarkan judul + nama kertas)
         const seen = new Set<string>();
@@ -150,7 +171,7 @@ export async function getStories(): Promise<Story[]> {
   return INITIAL_STORIES;
 }
 
-// 2. Save / Publish Story (Drafts stay 100% local, Published go to Firestore)
+// 2. Save / Publish / Update Story (Drafts stay 100% local, Published go to Firestore)
 export async function saveStory(story: Story): Promise<Story> {
   // JIKA DRAF: 100% LOKAL DI PERANGKAT INI SAJA, JANGAN PERNAH SIMPAN KE CLOUD FIRESTORE!
   if (story.visibility === 'DRAFT') {
@@ -166,7 +187,14 @@ export async function saveStory(story: Story): Promise<Story> {
 
   if (isFirebaseConfigured && db) {
     try {
-      const dataToSave = {
+      const isExistingDoc = Boolean(
+        story.id &&
+          !story.id.startsWith('story-temp-') &&
+          !story.id.startsWith('story-17') &&
+          !story.id.startsWith('draft-')
+      );
+
+      const baseData: Record<string, any> = {
         authorPaperName: story.authorPaperName,
         authorId: story.authorId,
         title: story.title,
@@ -179,14 +207,18 @@ export async function saveStory(story: Story): Promise<Story> {
         createdAt: story.createdAt,
         isSaved: Boolean(story.isSaved),
         quarantineDetails: story.quarantineDetails || null,
-        serverCreatedAt: serverTimestamp(),
       };
 
-      if (story.id && !story.id.startsWith('story-temp-') && !story.id.startsWith('story-17') && !story.id.startsWith('draft-')) {
-        await setDoc(doc(db, 'stories', story.id), dataToSave, { merge: true });
+      if (story.updatedAt) {
+        baseData.updatedAt = story.updatedAt;
+      }
+
+      if (isExistingDoc) {
+        await setDoc(doc(db, 'stories', story.id), baseData, { merge: true });
         createdStory.id = story.id;
       } else {
-        const docRef = await addDoc(collection(db, 'stories'), dataToSave);
+        baseData.serverCreatedAt = serverTimestamp();
+        const docRef = await addDoc(collection(db, 'stories'), baseData);
         createdStory.id = docRef.id;
       }
     } catch (err) {
@@ -226,30 +258,38 @@ export async function deleteStory(storyId: string): Promise<void> {
   }
 }
 
-// 4. Fetch Replies for a Story
+// 4. Fetch Replies for a Story (Tanpa composite index error, digabung bersih dengan lokal/bawaan)
 export async function getReplies(storyId: string): Promise<Reply[]> {
+  const saved = localStorage.getItem(LOCAL_REPLIES_KEY);
+  const localAll: Reply[] = saved ? JSON.parse(saved) : INITIAL_REPLIES;
+  const localForStory = localAll.filter((r) => r.storyId === storyId);
+
   if (isFirebaseConfigured && db) {
     try {
-      const q = query(
-        collection(db, 'replies'),
-        where('storyId', '==', storyId),
-        orderBy('createdAt', 'asc')
-      );
+      const q = query(collection(db, 'replies'), where('storyId', '==', storyId));
       const snapshot = await getDocs(q);
       if (!snapshot.empty) {
-        return snapshot.docs.map((d) => ({
+        const remote = snapshot.docs.map((d) => ({
           id: d.id,
           ...d.data(),
-        })) as Reply[];
+        })) as (Reply & { serverCreatedAt?: { seconds?: number } })[];
+
+        remote.sort((a, b) => (a.serverCreatedAt?.seconds || 0) - (b.serverCreatedAt?.seconds || 0));
+
+        // Gabungkan balasan remote dan lokal/initial (utamakan remote, cegah duplikasi ID)
+        const seenIds = new Set(remote.map((r) => r.id));
+        const merged = [
+          ...remote,
+          ...localForStory.filter((r) => !seenIds.has(r.id) && r.id.startsWith('reply-')),
+        ];
+        return merged;
       }
     } catch (err) {
       console.warn('Firebase replies fetch failed, fallback to local:', err);
     }
   }
 
-  const saved = localStorage.getItem(LOCAL_REPLIES_KEY);
-  const allReplies: Reply[] = saved ? JSON.parse(saved) : INITIAL_REPLIES;
-  return allReplies.filter((r) => r.storyId === storyId);
+  return localForStory;
 }
 
 // 5. Add Reply
@@ -276,8 +316,99 @@ export async function addReply(reply: Reply): Promise<Reply> {
 
   const saved = localStorage.getItem(LOCAL_REPLIES_KEY);
   const allReplies: Reply[] = saved ? JSON.parse(saved) : INITIAL_REPLIES;
-  const updated = [created, ...allReplies];
+  const updated = [created, ...allReplies.filter((r) => r.id !== created.id)];
   localStorage.setItem(LOCAL_REPLIES_KEY, JSON.stringify(updated));
 
   return created;
+}
+
+// 6. Delete Reply (untuk Admin / Kurator)
+export async function deleteReply(replyId: string): Promise<void> {
+  if (isFirebaseConfigured && db) {
+    try {
+      await deleteDoc(doc(db, 'replies', replyId));
+    } catch (err) {
+      console.warn('Firebase deleteReply failed:', err);
+    }
+  }
+
+  const saved = localStorage.getItem(LOCAL_REPLIES_KEY);
+  if (saved) {
+    try {
+      const allReplies: Reply[] = JSON.parse(saved);
+      localStorage.setItem(
+        LOCAL_REPLIES_KEY,
+        JSON.stringify(allReplies.filter((r) => r.id !== replyId))
+      );
+    } catch {
+      // ignore
+    }
+  }
+}
+
+// 7. Report Reply -> Kirim ke antrean Kurator (Firestore 'reports' + localStorage)
+export async function reportReply(report: Omit<ReplyReport, 'id'>): Promise<ReplyReport> {
+  const created: ReplyReport = {
+    id: `report-${Date.now()}`,
+    ...report,
+  };
+
+  if (isFirebaseConfigured && db) {
+    try {
+      const docRef = await addDoc(collection(db, 'reports'), {
+        ...report,
+        serverCreatedAt: serverTimestamp(),
+      });
+      created.id = docRef.id;
+    } catch (err) {
+      console.warn('Firebase reportReply failed:', err);
+    }
+  }
+
+  const saved = localStorage.getItem(LOCAL_REPORTS_KEY);
+  const list: ReplyReport[] = saved ? JSON.parse(saved) : [];
+  localStorage.setItem(LOCAL_REPORTS_KEY, JSON.stringify([created, ...list]));
+
+  return created;
+}
+
+export async function getReportedReplies(): Promise<ReplyReport[]> {
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, 'reports'));
+      if (!snap.empty) {
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        })) as (ReplyReport & { serverCreatedAt?: { seconds?: number } })[];
+        list.sort((a, b) => (b.serverCreatedAt?.seconds || 0) - (a.serverCreatedAt?.seconds || 0));
+        return list;
+      }
+    } catch (err) {
+      console.warn('Firebase getReportedReplies failed:', err);
+    }
+  }
+
+  const saved = localStorage.getItem(LOCAL_REPORTS_KEY);
+  return saved ? JSON.parse(saved) : [];
+}
+
+export async function dismissReport(reportId: string): Promise<void> {
+  if (isFirebaseConfigured && db) {
+    try {
+      await deleteDoc(doc(db, 'reports', reportId));
+    } catch (err) {
+      console.warn('Firebase dismissReport failed:', err);
+    }
+  }
+
+  const saved = localStorage.getItem(LOCAL_REPORTS_KEY);
+  if (saved) {
+    try {
+      const list: ReplyReport[] = JSON.parse(saved);
+      localStorage.setItem(LOCAL_REPORTS_KEY, JSON.stringify(list.filter((r) => r.id !== reportId)));
+    } catch {
+      // ignore
+    }
+  }
 }

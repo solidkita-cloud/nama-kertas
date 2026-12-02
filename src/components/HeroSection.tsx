@@ -83,31 +83,31 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const current = SITUASI_QUOTES[quoteIndex];
 
   return (
-    <section className="py-12 sm:py-18 border-b border-[#EBE4D5]">
+    <section className="py-12 sm:py-18 border-b border-[var(--nk-border-soft)]">
       <div className="max-w-6xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
         {/* Left Column: Headline with Script & Editorial Serif */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-[#7A746A] font-sans font-medium">
+          <div className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-[var(--nk-muted)] font-sans font-medium">
             <span>—</span>
             <span>RUANG UNTUK BERCERITA</span>
           </div>
 
-          <h2 className="font-editorial text-4xl sm:text-5xl lg:text-[58px] font-bold text-[#172132] leading-[1.15] tracking-tight">
+          <h2 className="font-editorial text-4xl sm:text-5xl lg:text-[58px] font-bold text-[var(--nk-ink)] leading-[1.15] tracking-tight">
             Tulis aja.<br />
-            <span className="font-script text-5xl sm:text-6xl lg:text-[78px] font-normal text-[#2C4A63] block -my-2 sm:-my-3 py-1 drop-shadow-2xs">
+            <span className="font-script text-5xl sm:text-6xl lg:text-[78px] font-normal text-[var(--nk-script)] block -my-2 sm:-my-3 py-1 drop-shadow-2xs">
               Biar kertas
             </span>
             yang kenal kamu.
           </h2>
 
-          <p className="text-base sm:text-lg text-[#524E48] font-sans leading-relaxed max-w-xl">
+          <p className="text-base sm:text-lg text-[var(--nk-secondary)] font-sans leading-relaxed max-w-xl">
             Cerita apa pun, asal bukan yang terlarang. Pakai nama kertasmu, bukan nama aslimu. Di sini tidak ada yang mengejar, tidak ada yang berkedip.
           </p>
 
           <div className="flex items-center gap-3 pt-2 flex-wrap">
             <button
               onClick={onStartWriting}
-              className="flex items-center gap-2 px-6 py-3 rounded-full bg-[#172132] text-white text-xs sm:text-sm font-medium hover:bg-[#23314A] transition-all cursor-pointer shadow-xs hover:shadow-md"
+              className="flex items-center gap-2 px-6 py-3 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-xs sm:text-sm font-medium hover:bg-[var(--nk-btn-hover)] transition-all cursor-pointer shadow-xs hover:shadow-md"
             >
               <span>Mulai menulis</span>
               <ArrowRight className="w-4 h-4" />
@@ -115,13 +115,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
             <button
               onClick={onScrollToStories}
-              className="px-6 py-3 rounded-full border border-[#DCD5C3] bg-[#FDFCFA] text-[#524E48] text-xs sm:text-sm font-medium hover:bg-[#F4EFE3] transition-colors cursor-pointer"
+              className="px-6 py-3 rounded-full border border-[var(--nk-border-strong)] bg-[var(--nk-surface-soft)] text-[var(--nk-secondary)] text-xs sm:text-sm font-medium hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
             >
               Baca dulu, pelan-pelan
             </button>
           </div>
 
-          <div className="pt-4 space-y-1 text-xs text-[#8A847A] leading-relaxed font-sans">
+          <div className="pt-4 space-y-1 text-xs text-[var(--nk-faint)] leading-relaxed font-sans">
             <p>Tanpa angka like. Tanpa jumlah pengikut. Tanpa notifikasi yang kedip-kedip.</p>
             <p className="italic font-serif">Kosongnya adalah bagian dari desain — jeda napas.</p>
           </div>
@@ -129,9 +129,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
         {/* Right Column: Dynamic Rotating Quote Card */}
         <div className="lg:col-span-5">
-          <div className="p-8 sm:p-10 rounded-3xl border border-[#E8E2D2] bg-white shadow-xs space-y-6 relative overflow-hidden min-h-[380px] flex flex-col justify-between">
+          <div className="p-8 sm:p-10 rounded-3xl border border-[var(--nk-border)] bg-[var(--nk-card)] shadow-xs space-y-6 relative overflow-hidden min-h-[380px] flex flex-col justify-between">
             {/* Subtle background script watermark */}
-            <div className="absolute -right-4 -bottom-4 font-script text-9xl text-[#172132]/[0.03] pointer-events-none select-none">
+            <div className="absolute -right-4 -bottom-4 font-script text-9xl pointer-events-none select-none" style={{ color: 'var(--nk-watermark)' }}>
               kertas
             </div>
 
@@ -149,7 +149,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
                       idx === quoteIndex
                         ? 'w-6 bg-[#C49A50]'
-                        : 'w-1.5 bg-[#E8E2D2] hover:bg-[#C49A50]/50'
+                        : 'w-1.5 bg-[var(--nk-border)] hover:bg-[#C49A50]/50'
                     }`}
                     aria-label={`Lihat situasi ${idx + 1}`}
                   />
@@ -162,25 +162,25 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 fadeState === 'in' ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1.5'
               }`}
             >
-              <blockquote className="font-editorial text-xl sm:text-2xl text-[#2B2724] leading-relaxed italic font-normal">
+              <blockquote className="font-editorial text-xl sm:text-2xl text-[var(--nk-body)] leading-relaxed italic font-normal">
                 {current.quote}
               </blockquote>
 
-              <div className="text-[11px] uppercase tracking-widest text-[#8A847A] font-sans font-medium">
+              <div className="text-[11px] uppercase tracking-widest text-[var(--nk-faint)] font-sans font-medium">
                 {current.author}
               </div>
             </div>
 
             <div
-              className={`pt-5 border-t border-[#EBE4D5] space-y-1.5 transition-all duration-500 ease-in-out ${
+              className={`pt-5 border-t border-[var(--nk-border-soft)] space-y-1.5 transition-all duration-500 ease-in-out ${
                 fadeState === 'in' ? 'opacity-100' : 'opacity-0'
               }`}
             >
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-[#7A746A] font-sans font-semibold">
+              <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-[var(--nk-muted)] font-sans font-semibold">
                 <span>{current.situationHeader}</span>
-                <span className="text-[9px] text-[#A39C90] font-normal lowercase">ganti tiap 20dtk</span>
+                <span className="text-[9px] text-[var(--nk-faint)] font-normal lowercase">ganti tiap 20dtk</span>
               </div>
-              <p className="text-xs text-[#524E48] leading-relaxed">
+              <p className="text-xs text-[var(--nk-secondary)] leading-relaxed">
                 {current.situationSubtext}
               </p>
             </div>

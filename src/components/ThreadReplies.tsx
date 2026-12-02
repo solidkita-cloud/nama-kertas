@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CornerDownRight, X, ShieldAlert, AlertTriangle } from 'lucide-react';
 import type { Reply, User as UserType } from '../types';
 import { inspectContent } from '../utils/contentModeration';
@@ -8,15 +8,19 @@ interface ThreadRepliesProps {
   replies: Reply[];
   currentUser: UserType;
   onAddReply: (storyId: string, parentReplyId: string | null, tier: 1 | 2 | 3, content: string) => void;
+  onReportReply?: (reply: Reply, reason: string) => void;
   isNightMode: boolean;
   allowReplies: boolean;
 }
+
+const REPLY_COOLDOWN_MS = 30 * 1000;
 
 export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
   storyId,
   replies,
   currentUser,
   onAddReply,
+  onReportReply,
   isNightMode,
   allowReplies,
 }) => {
@@ -24,6 +28,23 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
   const [replyContent, setReplyContent] = useState('');
   const [reportSuccess, setReportSuccess] = useState<string | null>(null);
   const [replyBlockedError, setReplyBlockedError] = useState<string | null>(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    const checkCooldown = () => {
+      const lastSent = sessionStorage.getItem('nama_kertas_last_reply_at');
+      if (!lastSent) {
+        setCooldownSeconds(0);
+        return;
+      }
+      const diff = REPLY_COOLDOWN_MS - (Date.now() - parseInt(lastSent, 10));
+      setCooldownSeconds(diff > 0 ? Math.ceil(diff / 1000) : 0);
+    };
+
+    checkCooldown();
+    const timer = setInterval(checkCooldown, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleSendReply = (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,6 +52,11 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
 
     if (!currentUser.isLoggedIn) {
       alert('Kamu perlu memiliki akun Nama Kertas untuk membalas surat.');
+      return;
+    }
+
+    if (cooldownSeconds > 0) {
+      setReplyBlockedError(`Beri jeda napas sebentar. Kamu bisa mengirim balasan baru dalam ${cooldownSeconds} detik.`);
       return;
     }
 
@@ -44,6 +70,8 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
     }
 
     setReplyBlockedError(null);
+    sessionStorage.setItem('nama_kertas_last_reply_at', Date.now().toString());
+    setCooldownSeconds(30);
 
     if (replyingTo) {
       const nextTier = (replyingTo.tier + 1) as 2 | 3;
@@ -56,9 +84,10 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
     setReplyingTo(null);
   };
 
-  const handleReport = (replyId: string) => {
-    setReportSuccess(replyId);
-    setTimeout(() => setReportSuccess(null), 3000);
+  const handleReport = (reply: Reply) => {
+    if (reportSuccess === reply.id) return;
+    onReportReply?.(reply, 'Dilaporkan pembaca karena mengganggu ketenangan / melanggar aturan.');
+    setReportSuccess(reply.id);
   };
 
   const tier1Replies = replies.filter((r) => !r.parentReplyId || r.tier === 1);
@@ -131,10 +160,10 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
 
                 <button
                   type="submit"
-                  disabled={!replyContent.trim()}
-                  className="px-3.5 py-1.5 border border-current text-xs font-serif transition-opacity cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed hover:bg-current hover:text-white"
+                  disabled={!replyContent.trim() || cooldownSeconds > 0}
+                  className="px-3.5 py-1.5 rounded-full border border-[var(--nk-ink)] text-xs font-serif transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed hover:bg-[var(--nk-btn-bg)] hover:text-[var(--nk-btn-text)]"
                 >
-                  Tinggalkan Balasan
+                  {cooldownSeconds > 0 ? `Tunggu ${cooldownSeconds}d` : 'Tinggalkan Balasan'}
                 </button>
               </div>
             </div>
@@ -154,7 +183,7 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
                     <ReplyItem
                       reply={r1}
                       onReplyClick={() => setReplyingTo({ id: r1.id, paperName: r1.authorPaperName, tier: 1 })}
-                      onReportClick={() => handleReport(r1.id)}
+                      onReportClick={() => handleReport(r1)}
                       isReported={reportSuccess === r1.id}
                       canReply={true}
                     />
@@ -166,7 +195,7 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
                           <ReplyItem
                             reply={r2}
                             onReplyClick={() => setReplyingTo({ id: r2.id, paperName: r2.authorPaperName, tier: 2 })}
-                            onReportClick={() => handleReport(r2.id)}
+                            onReportClick={() => handleReport(r2)}
                             isReported={reportSuccess === r2.id}
                             canReply={true}
                           />
@@ -176,7 +205,7 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
                               <ReplyItem
                                 reply={r3}
                                 onReplyClick={() => {}}
-                                onReportClick={() => handleReport(r3.id)}
+                                onReportClick={() => handleReport(r3)}
                                 isReported={reportSuccess === r3.id}
                                 canReply={false}
                                 isDeepest={true}

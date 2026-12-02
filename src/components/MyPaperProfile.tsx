@@ -1,25 +1,32 @@
 import React, { useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import type { Story, User as UserType } from '../types';
 import { StoryCard } from './StoryCard';
 
 interface MyPaperProfileProps {
   currentUser: UserType;
+  myPublishedStoryIds: string[];
+  localDrafts: Story[];
   onUpdatePaperName: (newName: string) => void;
-  onToggleLogin: () => void;
   stories: Story[];
   onSelectStory: (story: Story) => void;
+  onEditDraft: (story: Story) => void;
   onToggleSave: (storyId: string, e: React.MouseEvent) => void;
   onDeleteStory?: (storyId: string, e: React.MouseEvent) => void;
+  onBack: () => void;
 }
 
 export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
   currentUser,
+  myPublishedStoryIds,
+  localDrafts,
   onUpdatePaperName,
-  onToggleLogin,
   stories,
   onSelectStory,
+  onEditDraft,
   onToggleSave,
   onDeleteStory,
+  onBack,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'MY_STORIES' | 'DRAFTS' | 'SAVED'>('MY_STORIES');
   const [isEditingName, setIsEditingName] = useState(false);
@@ -27,12 +34,14 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
   const [feedbackMsg, setFeedbackMsg] = useState('');
 
   const myPublished = stories.filter(
-    (s) => s.authorPaperName === currentUser.paperName && s.visibility !== 'DRAFT'
+    (s) =>
+      s.visibility !== 'DRAFT' &&
+      s.visibility !== 'QUARANTINED' &&
+      (myPublishedStoryIds.includes(s.id) ||
+        (s.authorId === currentUser.id && s.authorPaperName === currentUser.paperName))
   );
-  const myDrafts = stories.filter(
-    (s) => s.authorPaperName === currentUser.paperName && s.visibility === 'DRAFT'
-  );
-  const mySaved = stories.filter((s) => s.isSaved);
+  const myDrafts = localDrafts;
+  const mySaved = stories.filter((s) => s.isSaved && s.visibility !== 'QUARANTINED');
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,28 +53,31 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-16">
+    <div className="max-w-4xl mx-auto px-5 sm:px-8 py-10 sm:py-16 space-y-8 animate-in fade-in">
+      <div>
+        <button
+          onClick={onBack}
+          className="flex items-center gap-2 px-4 py-2 rounded-full border border-[var(--nk-border-strong)] bg-[var(--nk-card)] text-xs font-medium text-[var(--nk-text)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Kembali ke Beranda</span>
+        </button>
+      </div>
+
       {/* Profile Header Ledger */}
-      <div className="pb-6 mb-8 border-b border-current/15 font-serif space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+      <div className="p-7 sm:p-9 rounded-3xl border border-[var(--nk-border)] bg-[var(--nk-card)] font-serif space-y-3 shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-4 border-b border-[var(--nk-divider)]">
           <div>
-            <span className="text-xs uppercase tracking-widest opacity-50 font-mono">
+            <span className="text-xs uppercase tracking-widest text-[var(--nk-muted)] font-mono">
               Lemari Kertas
             </span>
-            <h2 className="text-3xl font-bold tracking-tight mt-0.5">
+            <h2 className="text-3xl font-bold tracking-tight mt-0.5 text-[var(--nk-ink)]">
               {currentUser.paperName}
             </h2>
           </div>
-
-          <button
-            onClick={onToggleLogin}
-            className="text-xs hover:underline opacity-60 hover:opacity-100 self-start sm:self-auto cursor-pointer"
-          >
-            {currentUser.isLoggedIn ? '[ Simulasi Keluar ]' : '[ Masuk Akun ]'}
-          </button>
         </div>
 
-        <p className="text-xs italic opacity-70">
+        <p className="text-xs italic text-[var(--nk-secondary)]">
           Identitas kedua yang hidup di atas kertas. Nama aslimu tidak pernah dicari tahu dan tidak pernah diungkap.
         </p>
 
@@ -79,29 +91,29 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
                 type="text"
                 value={newNameInput}
                 onChange={(e) => setNewNameInput(e.target.value)}
-                className="flex-1 bg-transparent border-b border-current pb-1 outline-none text-xs"
+                className="flex-1 bg-transparent border-b border-[var(--nk-ink)] text-[var(--nk-ink)] pb-1 outline-none text-xs"
                 placeholder="Nama kertas baru..."
               />
               <button
                 type="submit"
-                className="px-2.5 py-1 border border-current text-[11px] hover:bg-current hover:text-white cursor-pointer"
+                className="px-3 py-1 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-[11px] cursor-pointer"
               >
                 Simpan
               </button>
               <button
                 type="button"
                 onClick={() => setIsEditingName(false)}
-                className="text-[11px] opacity-60 hover:opacity-100 cursor-pointer"
+                className="text-[11px] text-[var(--nk-muted)] hover:text-[var(--nk-ink)] cursor-pointer"
               >
                 Batal
               </button>
             </form>
           ) : (
-            <div className="flex items-center justify-between opacity-60 text-[11px]">
+            <div className="flex items-center justify-between text-[var(--nk-muted)] text-[11px]">
               <span>Diperbarui: {currentUser.paperNameLastChanged}</span>
               <button
                 onClick={() => setIsEditingName(true)}
-                className="hover:underline cursor-pointer"
+                className="hover:underline text-[var(--nk-ink)] font-medium cursor-pointer"
               >
                 Ganti Nama Kertas
               </button>
@@ -111,11 +123,13 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
       </div>
 
       {/* Sub Tabs */}
-      <div className="flex items-center gap-4 text-xs font-serif pb-2 mb-6 border-b border-current/10">
+      <div className="flex items-center gap-6 text-xs font-serif pb-2 border-b border-[var(--nk-border-soft)]">
         <button
           onClick={() => setActiveSubTab('MY_STORIES')}
-          className={`cursor-pointer pb-1 ${
-            activeSubTab === 'MY_STORIES' ? 'border-b border-current font-bold' : 'opacity-60 hover:opacity-100'
+          className={`cursor-pointer pb-2 transition-colors ${
+            activeSubTab === 'MY_STORIES'
+              ? 'border-b-2 border-[var(--nk-ink)] text-[var(--nk-ink)] font-bold'
+              : 'text-[var(--nk-muted)] hover:text-[var(--nk-ink)]'
           }`}
         >
           Surat Terbit ({myPublished.length})
@@ -123,17 +137,21 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
 
         <button
           onClick={() => setActiveSubTab('DRAFTS')}
-          className={`cursor-pointer pb-1 ${
-            activeSubTab === 'DRAFTS' ? 'border-b border-current font-bold' : 'opacity-60 hover:opacity-100'
+          className={`cursor-pointer pb-2 transition-colors ${
+            activeSubTab === 'DRAFTS'
+              ? 'border-b-2 border-[var(--nk-ink)] text-[var(--nk-ink)] font-bold'
+              : 'text-[var(--nk-muted)] hover:text-[var(--nk-ink)]'
           }`}
         >
-          Draf Pribadi ({myDrafts.length})
+          Draf Lokal ({myDrafts.length})
         </button>
 
         <button
           onClick={() => setActiveSubTab('SAVED')}
-          className={`cursor-pointer pb-1 ${
-            activeSubTab === 'SAVED' ? 'border-b border-current font-bold' : 'opacity-60 hover:opacity-100'
+          className={`cursor-pointer pb-2 transition-colors ${
+            activeSubTab === 'SAVED'
+              ? 'border-b-2 border-[var(--nk-ink)] text-[var(--nk-ink)] font-bold'
+              : 'text-[var(--nk-muted)] hover:text-[var(--nk-ink)]'
           }`}
         >
           Tersimpan ({mySaved.length})
@@ -141,11 +159,11 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
       </div>
 
       {/* List */}
-      <div className="space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {activeSubTab === 'MY_STORIES' && (
           myPublished.length === 0 ? (
-            <p className="font-serif italic text-xs py-8 text-center opacity-50">
-              Belum ada surat yang kamu taruh di kertas.
+            <p className="col-span-full font-serif italic text-xs py-12 text-center text-[var(--nk-muted)] border border-dashed border-[var(--nk-border-strong)] rounded-2xl">
+              Belum ada surat terbit dari perangkat ini.
             </p>
           ) : (
             myPublished.map((story) => (
@@ -163,8 +181,8 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
 
         {activeSubTab === 'DRAFTS' && (
           myDrafts.length === 0 ? (
-            <p className="font-serif italic text-xs py-8 text-center opacity-50">
-              Tidak ada draf yang sedang tersimpan.
+            <p className="col-span-full font-serif italic text-xs py-12 text-center text-[var(--nk-muted)] border border-dashed border-[var(--nk-border-strong)] rounded-2xl">
+              Tidak ada draf yang sedang tersimpan di perangkat ini.
             </p>
           ) : (
             myDrafts.map((story) => (
@@ -175,6 +193,7 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
                 onSelect={onSelectStory}
                 onToggleSave={onToggleSave}
                 onDeleteStory={onDeleteStory}
+                onEditDraft={onEditDraft}
               />
             ))
           )
@@ -182,7 +201,7 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
 
         {activeSubTab === 'SAVED' && (
           mySaved.length === 0 ? (
-            <p className="font-serif italic text-xs py-8 text-center opacity-50">
+            <p className="col-span-full font-serif italic text-xs py-12 text-center text-[var(--nk-muted)] border border-dashed border-[var(--nk-border-strong)] rounded-2xl">
               Belum ada surat yang kamu simpan untuk dibaca kembali.
             </p>
           ) : (

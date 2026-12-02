@@ -22,6 +22,7 @@ export interface Story {
   allowReplies: boolean;
   readingTimeMinutes: number;
   createdAt: string;
+  updatedAt?: string;
   isSaved?: boolean;
   quarantineDetails?: QuarantineDetails;
 }
@@ -37,6 +38,18 @@ export interface Reply {
   createdAt: string;
   isQuarantined?: boolean;
   quarantineReason?: string;
+}
+
+export interface ReplyReport {
+  id: string;
+  replyId: string;
+  storyId: string;
+  storyTitle: string;
+  replyContent: string;
+  replyAuthorPaperName: string;
+  reporterPaperName: string;
+  reason: string;
+  createdAt: string;
 }
 
 export interface User {

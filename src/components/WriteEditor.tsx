@@ -29,6 +29,25 @@ interface WriteEditorProps {
   onSelectDraft?: (draft: Story) => void;
 }
 
+const EDITOR_AUTOSAVE_KEY = 'nama_kertas_editor_autosave_v1';
+
+interface EditorAutosave {
+  title: string;
+  content: string;
+  rasa: Rasa;
+  visibility: StoryVisibility;
+  allowReplies: boolean;
+}
+
+function loadAutosave(): EditorAutosave | null {
+  try {
+    const raw = localStorage.getItem(EDITOR_AUTOSAVE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const WriteEditor: React.FC<WriteEditorProps> = ({
   currentUser,
   onPublishStory,
@@ -39,14 +58,30 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
   availableDrafts = [],
   onSelectDraft,
 }) => {
+  const isEditingPublished = Boolean(draftToEdit && draftToEdit.visibility !== 'DRAFT');
   const [editingDraftId, setEditingDraftId] = useState<string | undefined>(draftToEdit?.id);
-  const [title, setTitle] = useState(draftToEdit?.title || '');
-  const [content, setContent] = useState(draftToEdit?.content || '');
-  const [selectedRasa, setSelectedRasa] = useState<Rasa>(draftToEdit?.rasa || 'GUNJING');
-  const [visibility, setVisibility] = useState<StoryVisibility>(
-    draftToEdit?.visibility === 'DRAFT' ? 'PUBLIC' : draftToEdit?.visibility || 'PUBLIC'
+  const initialAutosave = !draftToEdit ? loadAutosave() : null;
+
+  const [title, setTitle] = useState(draftToEdit?.title ?? initialAutosave?.title ?? '');
+  const [content, setContent] = useState(draftToEdit?.content ?? initialAutosave?.content ?? '');
+  const [selectedRasa, setSelectedRasa] = useState<Rasa>(
+    draftToEdit?.rasa ?? initialAutosave?.rasa ?? 'GUNJING'
   );
-  const [allowReplies, setAllowReplies] = useState(draftToEdit ? draftToEdit.allowReplies : true);
+  const [visibility, setVisibility] = useState<StoryVisibility>(
+    draftToEdit
+      ? draftToEdit.visibility === 'DRAFT'
+        ? 'PUBLIC'
+        : draftToEdit.visibility
+      : initialAutosave?.visibility === 'MEMBERS_ONLY'
+        ? 'MEMBERS_ONLY'
+        : 'PUBLIC'
+  );
+  const [allowReplies, setAllowReplies] = useState(
+    draftToEdit ? draftToEdit.allowReplies : initialAutosave?.allowReplies ?? true
+  );
+  const [autoSavedAt, setAutoSavedAt] = useState<string | null>(
+    initialAutosave && (initialAutosave.title || initialAutosave.content) ? 'Dipulihkan dari ketikan terakhir' : null
+  );
 
   // Quarantine interception modal
   const [quarantineModal, setQuarantineModal] = useState<ModerationResult | null>(null);
@@ -57,9 +92,35 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
       setTitle(draftToEdit.title || '');
       setContent(draftToEdit.content || '');
       setSelectedRasa(draftToEdit.rasa || 'GUNJING');
+      setVisibility(draftToEdit.visibility === 'DRAFT' ? 'PUBLIC' : draftToEdit.visibility);
       setAllowReplies(draftToEdit.allowReplies !== false);
+      setAutoSavedAt(null);
     }
   }, [draftToEdit]);
+
+  // Auto-save sementara untuk tulisan baru (agar tidak hilang jika tab ter-refresh)
+  useEffect(() => {
+    if (editingDraftId) return;
+    const timer = setTimeout(() => {
+      if (title.trim() || content.trim()) {
+        localStorage.setItem(
+          EDITOR_AUTOSAVE_KEY,
+          JSON.stringify({
+            title,
+            content,
+            rasa: selectedRasa,
+            visibility,
+            allowReplies,
+          })
+        );
+        setAutoSavedAt('Tersimpan otomatis di perangkat');
+      } else {
+        localStorage.removeItem(EDITOR_AUTOSAVE_KEY);
+        setAutoSavedAt(null);
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [title, content, selectedRasa, visibility, allowReplies, editingDraftId]);
 
   const isCrisisTriggered = () => {
     const lower = (content + ' ' + title).toLowerCase();
@@ -84,6 +145,10 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
       // Trigger Quarantine Modal & block publishing or saving toxic content
       setQuarantineModal(modResult);
       return;
+    }
+
+    if (!editingDraftId) {
+      localStorage.removeItem(EDITOR_AUTOSAVE_KEY);
     }
 
     onPublishStory({
@@ -133,7 +198,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
       <div className="flex items-center justify-between">
         <button
           onClick={onBack}
-          className="flex items-center gap-2 px-4 py-2 rounded-full border border-[#DCD5C3] bg-white text-xs font-medium text-[#413D38] hover:bg-[#F2ECE0] transition-colors cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2 rounded-full border border-[var(--nk-border-strong)] bg-[var(--nk-card)] text-xs font-medium text-[var(--nk-text)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Kembali ke Beranda</span>
@@ -142,7 +207,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
         {currentUser.isAdmin && (
           <button
             onClick={onViewQuarantine}
-            className="flex items-center gap-1.5 text-xs text-[#7A746A] hover:text-[#172132] transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 text-xs text-[var(--nk-muted)] hover:text-[var(--nk-ink)] transition-colors cursor-pointer"
           >
             <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
             <span>Lihat Karantina (Admin)</span>
@@ -151,46 +216,69 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
       </div>
 
       {/* Editor Sheet */}
-      <div className="p-8 sm:p-12 rounded-3xl border border-[#E8E2D2] bg-white shadow-xs space-y-8">
-        <div>
-          <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[#7A746A] font-sans font-medium mb-1">
-            <span>—</span>
-            <span>TULIS AJA</span>
+      <div className="p-8 sm:p-12 rounded-3xl border border-[var(--nk-border)] bg-[var(--nk-card)] shadow-xs space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[var(--nk-muted)] font-sans font-medium mb-1">
+              <span>—</span>
+              <span>{isEditingPublished ? 'SUNTING SURAT' : 'TULIS AJA'}</span>
+            </div>
+            <h2 className="font-editorial text-3xl sm:text-4xl font-bold text-[var(--nk-ink)]">
+              {isEditingPublished ? 'Sunting Isi Kertas' : 'Menulis di Kertas'}
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--nk-secondary)] mt-1">
+              Tulis senulisnya aja. Nggak perlu EYD, nggak perlu MD DM. Tulisanmu tidak sedang ujian.
+            </p>
           </div>
-          <h2 className="font-editorial text-3xl sm:text-4xl font-bold text-[#172132]">
-            Menulis di Kertas
-          </h2>
-          <p className="text-xs sm:text-sm text-[#524E48] mt-1">
-            Tulis senulisnya aja. Nggak perlu EYD, nggak perlu MD DM. Tulisanmu tidak sedang ujian.
-          </p>
+
+          {!editingDraftId && autoSavedAt && (
+            <div className="flex items-center gap-2 text-[11px] text-[var(--nk-muted)] italic">
+              <span>• {autoSavedAt}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.removeItem(EDITOR_AUTOSAVE_KEY);
+                  setTitle('');
+                  setContent('');
+                  setAutoSavedAt(null);
+                }}
+                className="underline hover:text-[var(--nk-ink)] cursor-pointer not-italic"
+              >
+                Kosongkan
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Banner Sedang Mengedit Draf */}
+        {/* Banner Sedang Mengedit Draf / Surat Terbit */}
         {editingDraftId && (
           <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center justify-between gap-3 animate-in fade-in">
             <div className="flex items-center gap-2">
               <FileEdit className="w-4 h-4 text-amber-700 shrink-0" />
               <span>
-                Sedang mengedit draf: <strong>"{title || 'Tanpa Judul'}"</strong>
+                {isEditingPublished ? 'Sedang menyunting surat terbit:' : 'Sedang mengedit draf:'}{' '}
+                <strong>"{title || 'Tanpa Judul'}"</strong>
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingDraftId(undefined);
-                setTitle('');
-                setContent('');
-              }}
-              className="text-[11px] underline text-amber-900 hover:text-black cursor-pointer shrink-0"
-            >
-              Mulai baru (kosongkan)
-            </button>
+            {!isEditingPublished && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingDraftId(undefined);
+                  setTitle('');
+                  setContent('');
+                }}
+                className="text-[11px] underline text-amber-900 hover:text-black cursor-pointer shrink-0"
+              >
+                Mulai baru (kosongkan)
+              </button>
+            )}
           </div>
         )}
 
         {/* Banner Draf Tersimpan Lainnya */}
         {!editingDraftId && availableDrafts.length > 0 && (
-          <div className="p-4 rounded-2xl bg-[#FFFDF5] border border-amber-200 text-xs text-[#524E48] space-y-2 animate-in fade-in">
+          <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-xs text-[#524E48] space-y-2 animate-in fade-in">
             <div className="flex items-center gap-2 font-semibold text-amber-900">
               <FileEdit className="w-4 h-4 text-amber-700" />
               <span>Ada {availableDrafts.length} draf tersimpan di perangkat ini. Klik untuk melanjutkan:</span>
@@ -234,7 +322,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
         <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-6">
           {/* Title */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#7A746A] mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--nk-muted)] mb-1.5">
               Judul Cerita (Opsional)
             </label>
             <input
@@ -242,13 +330,13 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Boleh dikosongkan..."
-              className="w-full px-4 py-3 rounded-xl border border-[#DCD5C3] font-serif text-lg font-bold text-[#172132] outline-none focus:border-[#172132] transition-colors bg-[#FDFCFA]"
+              className="w-full px-4 py-3 rounded-xl border border-[var(--nk-border-strong)] font-serif text-lg font-bold text-[var(--nk-ink)] outline-none focus:border-[var(--nk-ink)] transition-colors bg-[var(--nk-surface-soft)]"
             />
           </div>
 
           {/* 5 Rasa Selection */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#7A746A] mb-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--nk-muted)] mb-2">
               Pilih 1 Rasa yang Mewakili Suasana Batinmu
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -263,18 +351,18 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
                     onClick={() => setSelectedRasa(key)}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-2 border-[#172132] bg-white shadow-xs'
-                        : 'border-[#E0D9C8] bg-[#FDFCFA] hover:bg-[#F2ECE0]'
+                        ? 'border-2 border-[var(--nk-ink)] bg-[var(--nk-card)] shadow-xs'
+                        : 'border-[var(--nk-border)] bg-[var(--nk-surface-soft)] hover:bg-[var(--nk-hover)]'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#172132]">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--nk-ink)]">
                       <span
                         className="w-2 h-2 rounded-full inline-block"
                         style={{ backgroundColor: meta.dotColor }}
                       />
                       <span>{meta.label}</span>
                     </div>
-                    <div className="text-[10px] text-[#7A746A] mt-1 leading-snug line-clamp-2">
+                    <div className="text-[10px] text-[var(--nk-muted)] mt-1 leading-snug line-clamp-2">
                       {meta.description}
                     </div>
                   </button>
@@ -285,7 +373,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
 
           {/* Content Area */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#7A746A] mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--nk-muted)] mb-1.5">
               Isi Cerita
             </label>
             <textarea
@@ -293,22 +381,22 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
               onChange={(e) => setContent(e.target.value)}
               placeholder="Tulis senulisnya aja... Cerita apa pun asal bukan yang terlarang (bebas dari judol, SARA, porno, ujaran kebencian, atau kata kotor). Di sini kamu tidak perlu menjaga citra nama asli."
               rows={12}
-              className="w-full p-4 sm:p-5 rounded-2xl border border-[#DCD5C3] font-serif text-base text-[#2B2724] leading-[2] outline-none resize-y focus:border-[#172132] transition-colors bg-[#FDFCFA]"
+              className="w-full p-4 sm:p-5 rounded-2xl border border-[var(--nk-border-strong)] font-serif text-base text-[var(--nk-body)] leading-[2] outline-none resize-y focus:border-[var(--nk-ink)] transition-colors bg-[var(--nk-surface-soft)]"
             />
-            <div className="flex items-center justify-between text-xs text-[#7A746A] mt-2 px-1">
+            <div className="flex items-center justify-between text-xs text-[var(--nk-muted)] mt-2 px-1">
               <span>{wordCount} kata • perkiraan {estimatedMinutes} menit baca</span>
-              <span>Menulis sebagai: <strong className="text-[#172132]">{currentUser.paperName}</strong></span>
+              <span>Menulis sebagai: <strong className="text-[var(--nk-ink)]">{currentUser.paperName}</strong></span>
             </div>
           </div>
 
           {/* Visibility Options */}
-          <div className="p-5 rounded-2xl border border-[#E8E2D2] bg-[#FAF7F0] space-y-3 text-xs">
-            <div className="font-semibold uppercase tracking-wider text-[#7A746A] text-[10px]">
+          <div className="p-5 rounded-2xl border border-[var(--nk-border)] bg-[var(--nk-surface)] space-y-3 text-xs">
+            <div className="font-semibold uppercase tracking-wider text-[var(--nk-muted)] text-[10px]">
               Pengaturan Visibilitas
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="flex items-start gap-2 cursor-pointer p-2 rounded-lg hover:bg-white/60">
+              <label className="flex items-start gap-2 cursor-pointer p-2 rounded-lg hover:bg-[var(--nk-hover)]">
                 <input
                   type="radio"
                   name="visibility"
@@ -317,12 +405,12 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
                   className="accent-[#172132] mt-0.5"
                 />
                 <div>
-                  <strong className="block text-[#172132]">Publik (18+)</strong>
-                  <span className="text-[#7A746A] text-[11px]">Bisa dibaca pengunjung yang telah melewati pemeriksaan usia.</span>
+                  <strong className="block text-[var(--nk-ink)]">Publik (18+)</strong>
+                  <span className="text-[var(--nk-muted)] text-[11px]">Bisa dibaca pengunjung yang telah melewati pemeriksaan usia.</span>
                 </div>
               </label>
 
-              <label className="flex items-start gap-2 cursor-pointer p-2 rounded-lg hover:bg-white/60">
+              <label className="flex items-start gap-2 cursor-pointer p-2 rounded-lg hover:bg-[var(--nk-hover)]">
                 <input
                   type="radio"
                   name="visibility"
@@ -331,14 +419,14 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
                   className="accent-[#172132] mt-0.5"
                 />
                 <div>
-                  <strong className="block text-[#172132]">Khusus Member</strong>
-                  <span className="text-[#7A746A] text-[11px]">Hanya bisa dibaca sesama pemilik akun kertas.</span>
+                  <strong className="block text-[var(--nk-ink)]">Khusus Member</strong>
+                  <span className="text-[var(--nk-muted)] text-[11px]">Hanya bisa dibaca sesama pemilik akun kertas.</span>
                 </div>
               </label>
             </div>
 
-            <div className="pt-2 border-t border-[#EBE4D5] flex items-center justify-between">
-              <span className="text-[#524E48]">Izinkan pembaca membalas dengan kertas</span>
+            <div className="pt-2 border-t border-[var(--nk-border-soft)] flex items-center justify-between">
+              <span className="text-[var(--nk-secondary)]">Izinkan pembaca membalas dengan kertas</span>
               <input
                 type="checkbox"
                 checked={allowReplies}
@@ -350,22 +438,24 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
 
           {/* Buttons */}
           <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={(e) => handleSubmit(e, true)}
-              title="Simpan draf secara privat di perangkat ini saja agar bisa dilanjutkan nanti"
-              className="flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-[#DCD5C3] bg-white text-xs font-medium text-[#413D38] hover:bg-[#F2ECE0] cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>Simpan Draf (Lokal)</span>
-            </button>
+            {!isEditingPublished && (
+              <button
+                type="button"
+                onClick={(e) => handleSubmit(e, true)}
+                title="Simpan draf secara privat di perangkat ini saja agar bisa dilanjutkan nanti"
+                className="flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-[var(--nk-border-strong)] bg-[var(--nk-card)] text-xs font-medium text-[var(--nk-text)] hover:bg-[var(--nk-hover)] cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Simpan Draf (Lokal)</span>
+              </button>
+            )}
 
             <button
               type="submit"
-              className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#172132] text-white text-xs font-medium hover:bg-[#23314A] cursor-pointer shadow-xs"
+              className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-xs font-medium hover:bg-[var(--nk-btn-hover)] cursor-pointer shadow-xs"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Taruh di Kertas</span>
+              <span>{isEditingPublished ? 'Simpan Perubahan' : 'Taruh di Kertas'}</span>
             </button>
           </div>
         </form>

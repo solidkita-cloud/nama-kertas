@@ -33,8 +33,8 @@ export const StoryCard: React.FC<StoryCardProps> = ({
       }}
       className={`p-6 sm:p-7 rounded-2xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm space-y-4 flex flex-col justify-between ${
         isDraft
-          ? 'bg-amber-50/40 border-amber-200 hover:border-amber-400'
-          : 'bg-white border-[#E8E2D2] hover:border-[#D4CBB8]'
+          ? 'bg-amber-50/90 text-[#172132] border-amber-300 hover:border-amber-400'
+          : 'bg-[var(--nk-card)] border-[var(--nk-border)] hover:border-[var(--nk-border-strong)]'
       }`}
     >
       <div>
@@ -58,7 +58,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-2 text-xs text-[#7A746A]">
+          <div className={`flex items-center gap-2 text-xs ${isDraft ? 'text-[#7A746A]' : 'text-[var(--nk-muted)]'}`}>
             <Clock className="w-3.5 h-3.5" />
             <span>{story.readingTimeMinutes} mnt baca</span>
 
@@ -66,40 +66,40 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               <button
                 onClick={(e) => onToggleSave(story.id, e)}
                 title={story.isSaved ? 'Hapus simpanan' : 'Simpan surat'}
-                className="p-1 hover:text-[#172132] transition-colors cursor-pointer"
+                className="p-1 hover:text-[var(--nk-ink)] transition-colors cursor-pointer"
               >
-                <Bookmark className={`w-3.5 h-3.5 ${story.isSaved ? 'fill-[#172132] text-[#172132]' : ''}`} />
+                <Bookmark className={`w-3.5 h-3.5 ${story.isSaved ? 'fill-[var(--nk-ink)] text-[var(--nk-ink)]' : ''}`} />
               </button>
             )}
           </div>
         </div>
 
         {/* Title */}
-        <h3 className="font-editorial text-xl sm:text-2xl font-bold text-[#172132] mb-3 leading-snug">
+        <h3 className={`font-editorial text-xl sm:text-2xl font-bold mb-3 leading-snug ${isDraft ? 'text-[#172132]' : 'text-[var(--nk-ink)]'}`}>
           {story.title || 'Tanpa Judul'}
         </h3>
 
         {/* Snippet */}
-        <p className="text-sm sm:text-base text-[#524E48] font-sans leading-relaxed line-clamp-4">
+        <p className={`text-sm sm:text-base font-sans leading-relaxed line-clamp-4 ${isDraft ? 'text-[#524E48]' : 'text-[var(--nk-secondary)]'}`}>
           {story.content}
         </p>
       </div>
 
-      <div className="pt-4 border-t border-[#F0EBE1] space-y-3">
+      <div className={`pt-4 border-t space-y-3 ${isDraft ? 'border-amber-200/80' : 'border-[var(--nk-divider)]'}`}>
         {/* Author Pen Name & Music Theme */}
         <div className="flex items-center justify-between text-xs">
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-[#8A847A] font-semibold">
+            <div className={`text-[10px] uppercase tracking-wider font-semibold ${isDraft ? 'text-[#8A847A]' : 'text-[var(--nk-faint)]'}`}>
               NAMA KERTAS
             </div>
-            <div className="font-medium text-[#172132]">{story.authorPaperName}</div>
+            <div className={`font-medium ${isDraft ? 'text-[#172132]' : 'text-[var(--nk-ink)]'}`}>{story.authorPaperName}</div>
           </div>
 
           <div className="text-right">
-            <div className="text-[10px] uppercase tracking-wider text-[#8A847A] font-semibold">
+            <div className={`text-[10px] uppercase tracking-wider font-semibold ${isDraft ? 'text-[#8A847A]' : 'text-[var(--nk-faint)]'}`}>
               {isDraft ? 'STATUS' : 'Musik'}
             </div>
-            <div className="font-medium text-[#172132]">
+            <div className={`font-medium ${isDraft ? 'text-[#172132]' : 'text-[var(--nk-ink)]'}`}>
               {isDraft ? 'Tersimpan di Perangkat' : story.musicTheme}
             </div>
           </div>
@@ -119,7 +119,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               <span>Lanjutkan Menulis</span>
             </button>
           ) : (
-            <span className="text-xs font-medium text-[#172132] flex items-center gap-1 hover:translate-x-1 transition-transform">
+            <span className="text-xs font-medium text-[var(--nk-ink)] flex items-center gap-1 hover:translate-x-1 transition-transform">
               <span>Baca sampai habis</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </span>
