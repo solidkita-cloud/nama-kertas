@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import {
   type Rasa,
   type Story,
@@ -14,15 +14,22 @@ import { HeroSection } from './components/HeroSection';
 import { FilterRasaBar } from './components/FilterRasaBar';
 import { StoryCard } from './components/StoryCard';
 import { StoryReader } from './components/StoryReader';
-import { WriteEditor } from './components/WriteEditor';
-import { QuarantineView } from './components/QuarantineView';
-import { MyPaperProfile } from './components/MyPaperProfile';
 import { BottomPhilosophyCards } from './components/BottomPhilosophyCards';
 import { RenameModal } from './components/RenameModal';
 import { AgeGateModal } from './components/AgeGateModal';
 import { SupportModal } from './components/SupportModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { PaperIntroSplash } from './components/PaperIntroSplash';
+
+const WriteEditor = React.lazy(() =>
+  import('./components/WriteEditor').then((m) => ({ default: m.WriteEditor }))
+);
+const QuarantineView = React.lazy(() =>
+  import('./components/QuarantineView').then((m) => ({ default: m.QuarantineView }))
+);
+const MyPaperProfile = React.lazy(() =>
+  import('./components/MyPaperProfile').then((m) => ({ default: m.MyPaperProfile }))
+);
 import { audioEngine } from './utils/audioEngine';
 import { inspectContent } from './utils/contentModeration';
 import {
@@ -67,6 +74,7 @@ function sanitizeStories(list: Story[], savedIds: string[] = []): Story[] {
 
 const LOCAL_MY_STORIES_KEY = 'nama_kertas_my_story_ids_v1';
 const NIGHT_MODE_KEY = 'nama_kertas_night_mode_v1';
+const INTRO_SEEN_KEY = 'nama_kertas_intro_seen_v1';
 const PAGE_BATCH_SIZE = 9;
 
 function getInitialUser(): UserType {
@@ -74,12 +82,22 @@ function getInitialUser(): UserType {
   if (saved) {
     try {
       const parsed: UserType = JSON.parse(saved);
+      let mutated = false;
       // Ganti id lama 'user-pena-hijau' menjadi ID acak unik per-perangkat agar tidak tertukar dengan pengguna lain
       if (!parsed.id || parsed.id === 'user-pena-hijau') {
         const uniqueId = typeof crypto !== 'undefined' && crypto.randomUUID
           ? `user-${crypto.randomUUID()}`
           : `user-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
         parsed.id = uniqueId;
+        mutated = true;
+      }
+      // Hilangkan bawaan 'pena hijau': wajib dikosongkan agar pengguna mengisi sendiri nama kertasnya
+      if (parsed.paperName === 'pena hijau') {
+        parsed.paperName = '';
+        parsed.isLoggedIn = false;
+        mutated = true;
+      }
+      if (mutated) {
         localStorage.setItem('nama_kertas_user_v2', JSON.stringify(parsed));
       }
       return parsed;
@@ -94,11 +112,11 @@ function getInitialUser(): UserType {
 
   return {
     id: uniqueId,
-    paperName: 'pena hijau',
-    email: 'penahijau@namakertas.local',
+    paperName: '',
+    email: '',
     isAdultVerified: false,
-    paperNameLastChanged: '23 November 2026',
-    isLoggedIn: true,
+    paperNameLastChanged: '-',
+    isLoggedIn: false,
   };
 }
 
@@ -113,7 +131,10 @@ function getInitialDeepLinkId(): string | null {
 
 export function App() {
   const initialDeepLinkId = getInitialDeepLinkId();
-  const [showIntro, setShowIntro] = useState(!initialDeepLinkId);
+  const [showIntro, setShowIntro] = useState(() => {
+    if (initialDeepLinkId) return false;
+    return sessionStorage.getItem(INTRO_SEEN_KEY) !== 'true';
+  });
   const [currentView, setCurrentView] = useState<'FEED' | 'READER' | 'WRITE' | 'QUARANTINE' | 'PROFILE'>('FEED');
   const [selectedStory, setSelectedStory] = useState<Story | null>(null);
   const [selectedRasaFilter, setSelectedRasaFilter] = useState<Rasa | 'ALL'>('ALL');
@@ -352,12 +373,16 @@ export function App() {
     storyId: string,
     parentReplyId: string | null,
     tier: 1 | 2 | 3,
-    content: string
+    content: string,
+    paperNameOverride?: string
   ) => {
+    const effectivePaperName = (paperNameOverride || currentUser.paperName).trim();
+    if (!effectivePaperName) return;
+
     const newReply: Reply = {
       id: `reply-${Date.now()}`,
       storyId,
-      authorPaperName: currentUser.paperName,
+      authorPaperName: effectivePaperName,
       authorId: currentUser.id,
       parentReplyId,
       tier,
@@ -414,6 +439,7 @@ export function App() {
   // Publish / Update Story
   const handlePublishStory = (data: {
     id?: string;
+    paperName: string;
     title: string;
     content: string;
     rasa: Rasa;
@@ -443,14 +469,32 @@ export function App() {
       year: 'numeric',
     }).format(new Date());
 
+    const effectivePaperName = existingPublished
+      ? existingPublished.authorPaperName
+      : data.paperName.trim() || currentUser.paperName.trim();
+
+    if (!effectivePaperName) {
+      alert('Nama kertas wajib diisi sebelum menulis atau menyimpan.');
+      return;
+    }
+
     if (data.visibility !== 'DRAFT' && !data.title.trim()) {
       alert('Judul cerita wajib diisi sebelum diterbitkan.');
       return;
     }
 
+    if (!existingPublished && effectivePaperName !== currentUser.paperName) {
+      setCurrentUser((prev) => ({
+        ...prev,
+        paperName: effectivePaperName,
+        isLoggedIn: true,
+        paperNameLastChanged: 'Baru saja dipasang',
+      }));
+    }
+
     const newStory: Story = {
       id: targetId,
-      authorPaperName: existingPublished ? existingPublished.authorPaperName : currentUser.paperName,
+      authorPaperName: effectivePaperName,
       authorId: existingPublished ? existingPublished.authorId : currentUser.id,
       title: data.title.trim() || 'Draf Tanpa Judul',
       content: data.content,
@@ -532,9 +576,14 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--nk-bg)] text-[var(--nk-ink)] font-sans antialiased selection:bg-[#E2D8C3] selection:text-[#172132] transition-colors duration-300">
-      {/* 0. INTRO SPLASH ("sruuttt.... warna cream kertas, tulisan latin sambung Nama Kertas, lalu terbang") */}
+      {/* 0. INTRO SPLASH (Sekali per sesi browser, dapat diputar ulang lewat ikon bintang) */}
       {showIntro && (
-        <PaperIntroSplash onComplete={() => setShowIntro(false)} />
+        <PaperIntroSplash
+          onComplete={() => {
+            sessionStorage.setItem(INTRO_SEEN_KEY, 'true');
+            setShowIntro(false);
+          }}
+        />
       )}
 
       {/* Header */}
@@ -621,6 +670,14 @@ export function App() {
               onToggleSave={handleToggleSave}
               onAddReply={handleAddReply}
               onReportReply={handleReportReply}
+              onSetPaperName={(newName) =>
+                setCurrentUser((prev) => ({
+                  ...prev,
+                  paperName: newName,
+                  isLoggedIn: true,
+                  paperNameLastChanged: 'Baru saja dipasang',
+                }))
+              }
               onRequestLogin={() => setIsRenameOpen(true)}
               onDeleteStory={handleDeleteStory}
               onEditStory={(storyToEdit) => {
@@ -636,57 +693,64 @@ export function App() {
             />
           )
         ) : currentView === 'WRITE' ? (
-          /* VIEW: TULIS AJA */
-          <WriteEditor
-            currentUser={currentUser}
-            onPublishStory={handlePublishStory}
-            onBack={() => {
-              setDraftToEdit(null);
-              closeToFeed();
-            }}
-            onOpenSupport={() => setIsSupportOpen(true)}
-            onViewQuarantine={() => setCurrentView('QUARANTINE')}
-            draftToEdit={draftToEdit}
-            availableDrafts={localDrafts}
-            onSelectDraft={(d) => setDraftToEdit(d)}
-          />
-        ) : currentView === 'PROFILE' ? (
-          /* VIEW: LEMARI KERTAS PENULIS */
-          <MyPaperProfile
-            currentUser={currentUser}
-            myPublishedStoryIds={myStoryIds}
-            localDrafts={localDrafts}
-            onUpdatePaperName={(newName) =>
-              setCurrentUser((prev) => ({
-                ...prev,
-                paperName: newName,
-                paperNameLastChanged: 'Baru saja diubah',
-              }))
-            }
-            stories={stories}
-            onSelectStory={(s) => openStory(s)}
-            onEditDraft={(d) => {
-              setDraftToEdit(d);
-              setCurrentView('WRITE');
-            }}
-            onToggleSave={handleToggleSave}
-            onDeleteStory={(id, e) => {
-              e.stopPropagation();
-              handleDeleteStory(id);
-            }}
-            onBack={closeToFeed}
-          />
-        ) : currentView === 'QUARANTINE' ? (
-          /* VIEW: RUANG KARANTINA BERLAPIS (KHUSUS ADMIN) */
-          currentUser.isAdmin ? (
-            <QuarantineView
-              quarantinedStories={quarantinedStories}
-              reportedReplies={reportedReplies}
-              onBack={closeToFeed}
-              onDeleteStory={handleDeleteStory}
-              onDeleteReportedReply={handleDeleteReportedReply}
-              onDismissReport={handleDismissReport}
+          /* VIEW: TULIS AJA (Lazy Loaded) */
+          <Suspense fallback={<div className="py-24 text-center text-xs font-serif italic text-[var(--nk-muted)]">Menyiapkan selembar kertas kosong...</div>}>
+            <WriteEditor
+              currentUser={currentUser}
+              onPublishStory={handlePublishStory}
+              onBack={() => {
+                setDraftToEdit(null);
+                closeToFeed();
+              }}
+              onOpenSupport={() => setIsSupportOpen(true)}
+              onViewQuarantine={() => setCurrentView('QUARANTINE')}
+              draftToEdit={draftToEdit}
+              availableDrafts={localDrafts}
+              onSelectDraft={(d) => setDraftToEdit(d)}
             />
+          </Suspense>
+        ) : currentView === 'PROFILE' ? (
+          /* VIEW: LEMARI KERTAS PENULIS (Lazy Loaded) */
+          <Suspense fallback={<div className="py-24 text-center text-xs font-serif italic text-[var(--nk-muted)]">Membuka lemari kertas...</div>}>
+            <MyPaperProfile
+              currentUser={currentUser}
+              myPublishedStoryIds={myStoryIds}
+              localDrafts={localDrafts}
+              onUpdatePaperName={(newName) =>
+                setCurrentUser((prev) => ({
+                  ...prev,
+                  paperName: newName,
+                  isLoggedIn: true,
+                  paperNameLastChanged: 'Baru saja diubah',
+                }))
+              }
+              stories={stories}
+              onSelectStory={(s) => openStory(s)}
+              onEditDraft={(d) => {
+                setDraftToEdit(d);
+                setCurrentView('WRITE');
+              }}
+              onToggleSave={handleToggleSave}
+              onDeleteStory={(id, e) => {
+                e.stopPropagation();
+                handleDeleteStory(id);
+              }}
+              onBack={closeToFeed}
+            />
+          </Suspense>
+        ) : currentView === 'QUARANTINE' ? (
+          /* VIEW: RUANG KARANTINA BERLAPIS (KHUSUS ADMIN, Lazy Loaded) */
+          currentUser.isAdmin ? (
+            <Suspense fallback={<div className="py-24 text-center text-xs font-serif italic text-[var(--nk-muted)]">Memuat ruang karantina...</div>}>
+              <QuarantineView
+                quarantinedStories={quarantinedStories}
+                reportedReplies={reportedReplies}
+                onBack={closeToFeed}
+                onDeleteStory={handleDeleteStory}
+                onDeleteReportedReply={handleDeleteReportedReply}
+                onDismissReport={handleDismissReport}
+              />
+            </Suspense>
           ) : (
             <div className="py-20 text-center max-w-md mx-auto space-y-4">
               <p className="font-serif italic text-sm text-[var(--nk-muted)]">
@@ -772,15 +836,20 @@ export function App() {
                 )}
               </div>
 
-              {/* Pagination ("Lihat lembaran lebih lama") */}
-              {hasMoreStories && (
-                <div className="pt-4 flex justify-center">
-                  <button
-                    onClick={() => setVisibleCount((prev) => prev + PAGE_BATCH_SIZE)}
-                    className="px-6 py-2.5 rounded-full border border-[var(--nk-border-strong)] bg-[var(--nk-card)] text-xs font-medium text-[var(--nk-text)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer shadow-2xs"
-                  >
-                    Buka lembaran lebih lama ({filteredStories.length - visibleCount} surat tersisa)
-                  </button>
+              {/* Pagination & Total Count ("Lihat lembaran lebih lama") */}
+              {filteredStories.length > 0 && (
+                <div className="pt-4 flex flex-col items-center gap-3">
+                  <span className="text-[11px] text-[var(--nk-faint)] font-serif italic">
+                    Menampilkan {visibleStories.length} dari {filteredStories.length} surat di meja
+                  </span>
+                  {hasMoreStories && (
+                    <button
+                      onClick={() => setVisibleCount((prev) => prev + PAGE_BATCH_SIZE)}
+                      className="px-6 py-2.5 rounded-full border border-[var(--nk-border-strong)] bg-[var(--nk-card)] text-xs font-medium text-[var(--nk-text)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer shadow-2xs"
+                    >
+                      Buka lembaran lebih lama ({filteredStories.length - visibleCount} surat tersisa)
+                    </button>
+                  )}
                 </div>
               )}
             </section>
@@ -800,6 +869,7 @@ export function App() {
           setCurrentUser((prev) => ({
             ...prev,
             paperName: newName,
+            isLoggedIn: true,
             paperNameLastChanged: 'Baru saja diubah',
           }))
         }

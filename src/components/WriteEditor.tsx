@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Send, Save, Heart, ShieldAlert, X, FileEdit } from 'lucide-react';
+import { ArrowLeft, Send, Save, Heart, ShieldAlert, X, FileEdit, Info } from 'lucide-react';
 import {
   type Story,
   type Rasa,
@@ -8,12 +8,13 @@ import {
   type QuarantineDetails,
   RASA_DETAILS,
 } from '../types';
-import { inspectContent, type ModerationResult } from '../utils/contentModeration';
+import { inspectContent, checkSoftWarning, type ModerationResult } from '../utils/contentModeration';
 
 interface WriteEditorProps {
   currentUser: UserType;
   onPublishStory: (data: {
     id?: string;
+    paperName: string;
     title: string;
     content: string;
     rasa: Rasa;
@@ -32,6 +33,7 @@ interface WriteEditorProps {
 const EDITOR_AUTOSAVE_KEY = 'nama_kertas_editor_autosave_v1';
 
 interface EditorAutosave {
+  paperName?: string;
   title: string;
   content: string;
   rasa: Rasa;
@@ -62,6 +64,9 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
   const [editingDraftId, setEditingDraftId] = useState<string | undefined>(draftToEdit?.id);
   const initialAutosave = !draftToEdit ? loadAutosave() : null;
 
+  const [paperName, setPaperName] = useState(
+    draftToEdit?.authorPaperName || currentUser.paperName || initialAutosave?.paperName || ''
+  );
   const [title, setTitle] = useState(draftToEdit?.title ?? initialAutosave?.title ?? '');
   const [content, setContent] = useState(draftToEdit?.content ?? initialAutosave?.content ?? '');
   const [selectedRasa, setSelectedRasa] = useState<Rasa>(
@@ -82,7 +87,9 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
   const [autoSavedAt, setAutoSavedAt] = useState<string | null>(
     initialAutosave && (initialAutosave.title || initialAutosave.content) ? 'Dipulihkan dari ketikan terakhir' : null
   );
+  const [paperNameError, setPaperNameError] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
+  const paperNameInputRef = useRef<HTMLInputElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   // Quarantine interception modal
@@ -91,23 +98,27 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
   useEffect(() => {
     if (draftToEdit) {
       setEditingDraftId(draftToEdit.id);
+      setPaperName(draftToEdit.authorPaperName || currentUser.paperName || '');
       setTitle(draftToEdit.title || '');
       setContent(draftToEdit.content || '');
       setSelectedRasa(draftToEdit.rasa || 'GUNJING');
       setVisibility(draftToEdit.visibility === 'DRAFT' ? 'PUBLIC' : draftToEdit.visibility);
       setAllowReplies(draftToEdit.allowReplies !== false);
       setAutoSavedAt(null);
+      setPaperNameError(null);
+      setTitleError(null);
     }
-  }, [draftToEdit]);
+  }, [draftToEdit, currentUser.paperName]);
 
   // Auto-save sementara untuk tulisan baru (agar tidak hilang jika tab ter-refresh)
   useEffect(() => {
     if (editingDraftId) return;
     const timer = setTimeout(() => {
-      if (title.trim() || content.trim()) {
+      if (paperName.trim() || title.trim() || content.trim()) {
         localStorage.setItem(
           EDITOR_AUTOSAVE_KEY,
           JSON.stringify({
+            paperName,
             title,
             content,
             rasa: selectedRasa,
@@ -122,7 +133,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
       }
     }, 500);
     return () => clearTimeout(timer);
-  }, [title, content, selectedRasa, visibility, allowReplies, editingDraftId]);
+  }, [paperName, title, content, selectedRasa, visibility, allowReplies, editingDraftId]);
 
   const isCrisisTriggered = () => {
     const lower = (content + ' ' + title).toLowerCase();
@@ -130,11 +141,20 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
     return keywords.some((k) => lower.includes(k));
   };
 
+  const softWarnings = checkSoftWarning(title, content);
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
   const estimatedMinutes = Math.max(1, Math.ceil(wordCount / 180));
 
   const handleSubmit = (e: React.FormEvent, isDraft = false) => {
     e.preventDefault();
+
+    if (!paperName.trim()) {
+      setPaperNameError('Nama kertas wajib diisi sebelum menulis atau menyimpan.');
+      paperNameInputRef.current?.focus();
+      paperNameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    setPaperNameError(null);
 
     if (!isDraft && !title.trim()) {
       setTitleError('Judul cerita wajib diisi sebelum ditaruh di kertas.');
@@ -151,7 +171,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
     }
 
     // LAYERED CONTENT MODERATION CHECK (SARA, Porno, Kata Kotor, Judol, Ujaran Kebencian, Doxxing)
-    const modResult = inspectContent(title, content);
+    const modResult = inspectContent(`${paperName} ${title}`, content);
 
     if (modResult.isQuarantined) {
       // Trigger Quarantine Modal & block publishing or saving toxic content
@@ -165,6 +185,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
 
     onPublishStory({
       id: editingDraftId,
+      paperName: paperName.trim(),
       title: title.trim(),
       content: content.trim(),
       rasa: selectedRasa,
@@ -178,7 +199,8 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
 
     onPublishStory({
       id: editingDraftId,
-      title: title.trim(),
+      paperName: paperName.trim() || 'kurator',
+      title: title.trim() || 'Tanpa Judul',
       content: content.trim(),
       rasa: selectedRasa,
       visibility: 'QUARANTINED',
@@ -332,6 +354,41 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
         )}
 
         <form onSubmit={(e) => handleSubmit(e, false)} noValidate className="space-y-6">
+          {/* Nama Kertas (Wajib) */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--nk-muted)]">
+                Nama Kertas (Identitas Samaran) <span className="text-rose-500">*</span>
+              </label>
+              <span className="text-[11px] text-[var(--nk-faint)]">
+                {isEditingPublished ? 'Tetap sesuai penerbitan' : 'Wajib diisi, bukan nama asli'}
+              </span>
+            </div>
+            <input
+              ref={paperNameInputRef}
+              type="text"
+              maxLength={80}
+              required
+              disabled={isEditingPublished}
+              value={paperName}
+              onChange={(e) => {
+                setPaperName(e.target.value);
+                if (paperNameError && e.target.value.trim()) setPaperNameError(null);
+              }}
+              placeholder="Contoh: senja di beranda, penunggu hujan, suara pelan..."
+              className={`w-full px-4 py-2.5 rounded-xl border font-serif text-sm text-[var(--nk-ink)] outline-none transition-colors bg-[var(--nk-surface-soft)] disabled:opacity-65 disabled:cursor-not-allowed ${
+                paperNameError
+                  ? 'border-rose-500 focus:border-rose-600'
+                  : 'border-[var(--nk-border-strong)] focus:border-[var(--nk-ink)]'
+              }`}
+            />
+            {paperNameError && (
+              <p className="text-xs text-rose-600 font-medium mt-1.5">
+                {paperNameError}
+              </p>
+            )}
+          </div>
+
           {/* Title (Wajib) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -415,8 +472,22 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
             />
             <div className="flex items-center justify-between text-xs text-[var(--nk-muted)] mt-2 px-1">
               <span>{wordCount} kata • perkiraan {estimatedMinutes} menit baca</span>
-              <span>Menulis sebagai: <strong className="text-[var(--nk-ink)]">{currentUser.paperName}</strong></span>
+              <span>
+                Menulis sebagai:{' '}
+                <strong className="text-[var(--nk-ink)]">
+                  {paperName.trim() || '(isi nama kertas di atas)'}
+                </strong>
+              </span>
             </div>
+
+            {softWarnings.length > 0 && (
+              <div className="mt-3 p-3.5 rounded-xl border border-amber-300/60 bg-amber-50/80 text-amber-950 text-xs flex items-start gap-2">
+                <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <p className="leading-relaxed">
+                  Ada ungkapan yang cukup keras di tulisanmu (<em>{softWarnings.join(', ')}</em>). Jika ini refleksi jujur untuk dirimu sendiri, silakan lanjutkan — pastikan tidak ditujukan untuk merendahkan orang lain ya.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Visibility Options */}

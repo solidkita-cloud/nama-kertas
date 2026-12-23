@@ -38,6 +38,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [isPlaying, setIsPlaying] = React.useState(audioEngine.getIsPlaying());
   const [isMuted, setIsMuted] = React.useState(audioEngine.getIsMuted());
+  const [volume, setVolume] = React.useState(audioEngine.getVolume());
 
   React.useEffect(() => {
     setIsPlaying(audioEngine.getIsPlaying());
@@ -59,9 +60,17 @@ export const Header: React.FC<HeaderProps> = ({
     setIsMuted(m);
   };
 
+  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = parseFloat(e.target.value);
+    setVolume(v);
+    audioEngine.setVolume(v);
+  };
+
+  const hasPaperName = Boolean(currentUser.paperName.trim());
+
   return (
-    <header className="w-full bg-[var(--nk-bg)] border-b border-[var(--nk-border-soft)] py-4 transition-colors duration-300">
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <header className="w-full bg-[var(--nk-bg)] border-b border-[var(--nk-border-soft)] py-3.5 transition-colors duration-300">
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5">
         {/* Brand */}
         <div
           onClick={onGoHome}
@@ -86,12 +95,12 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Right Action Bar */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           {/* Mode Biru Malam Toggle */}
           <button
             onClick={onToggleNightMode}
             title={isNightMode ? 'Ganti ke Mode Kertas Terang' : 'Ganti ke Mode Biru Malam'}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
           >
             {isNightMode ? (
               <>
@@ -106,8 +115,8 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </button>
 
-          {/* Subtle Ambient Player */}
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)]">
+          {/* Subtle Ambient Player + Volume */}
+          <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)]">
             <button
               onClick={togglePlay}
               className="hover:text-[var(--nk-ink)] cursor-pointer flex items-center gap-1 text-[11px]"
@@ -117,49 +126,85 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="hidden md:inline font-serif italic">Musik</span>
             </button>
             {isPlaying && (
-              <button onClick={toggleMute} className="p-0.5 hover:opacity-100 opacity-60 cursor-pointer">
-                {isMuted ? <VolumeX className="w-3 h-3 text-red-500" /> : <Volume2 className="w-3 h-3" />}
-              </button>
+              <>
+                <button onClick={toggleMute} title={isMuted ? 'Bunyikan' : 'Senyapkan'} className="p-0.5 hover:opacity-100 opacity-60 cursor-pointer">
+                  {isMuted ? <VolumeX className="w-3 h-3 text-red-500" /> : <Volume2 className="w-3 h-3" />}
+                </button>
+                {!isMuted && (
+                  <input
+                    type="range"
+                    min="0.05"
+                    max="0.6"
+                    step="0.05"
+                    value={volume}
+                    onChange={handleVolumeChange}
+                    aria-label="Volume musik ambien"
+                    className="w-12 h-1 accent-[#C49A50] cursor-pointer hidden sm:block"
+                  />
+                )}
+              </>
             )}
           </div>
 
-          {/* User Pen Name Pill -> Opens Lemari Kertas */}
-          <button
-            onClick={onOpenProfile}
-            title="Buka Lemari Kertas (Suratku, Draf & Simpanan)"
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
-          >
-            <BookOpen className="w-3 h-3 opacity-70" />
-            <span>
-              Nama kertas: <strong className="font-semibold text-[var(--nk-ink)]">{currentUser.paperName}</strong>
-            </span>
-          </button>
+          {/* Lemari Kertas / Nama Kertas Pill */}
+          {hasPaperName ? (
+            <>
+              <button
+                onClick={onOpenProfile}
+                title="Buka Lemari Kertas (Suratku, Draf & Simpanan)"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
+              >
+                <BookOpen className="w-3 h-3 opacity-70" />
+                <span className="max-w-[140px] truncate">
+                  <strong className="font-semibold text-[var(--nk-ink)]">{currentUser.paperName}</strong>
+                </span>
+              </button>
 
-          {/* Change Pen Name Button */}
-          <button
-            onClick={onOpenRename}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer bg-[var(--nk-surface-soft)]"
-          >
-            <ArrowRight className="w-3 h-3" />
-            <span>Ganti nama</span>
-          </button>
+              <button
+                onClick={onOpenRename}
+                title="Ganti Nama Kertas"
+                className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-full border border-[var(--nk-border)] text-xs text-[var(--nk-secondary)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer bg-[var(--nk-surface-soft)]"
+              >
+                <ArrowRight className="w-3 h-3" />
+                <span>Ganti nama</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={onOpenRename}
+                title="Pasang Nama Kertas sebelum menulis atau membalas"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--nk-border-strong)] text-xs text-[var(--nk-ink)] bg-[var(--nk-surface-soft)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer font-medium"
+              >
+                <span>Pasang nama kertas</span>
+              </button>
+              <button
+                onClick={onOpenProfile}
+                title="Buka Lemari Kertas"
+                className="p-1.5 rounded-full border border-[var(--nk-border)] text-[var(--nk-secondary)] bg-[var(--nk-surface-soft)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
 
           {/* User Drafts Indicator Pill */}
           {draftCount > 0 && (
             <button
               onClick={onOpenDrafts}
               title="Buka draf tulisan yang tersimpan secara lokal di perangkat ini"
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-amber-300 bg-amber-50 text-amber-900 text-xs font-medium hover:bg-amber-100 transition-colors cursor-pointer shadow-2xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-amber-300 bg-amber-50 text-amber-900 text-xs font-medium hover:bg-amber-100 transition-colors cursor-pointer shadow-2xs"
             >
               <FileEdit className="w-3.5 h-3.5 text-amber-700" />
-              <span>Draf Lokal ({draftCount})</span>
+              <span className="hidden sm:inline">Draf Lokal</span>
+              <span>({draftCount})</span>
             </button>
           )}
 
           {/* Write Button */}
           <button
             onClick={onOpenWrite}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-xs font-medium hover:bg-[var(--nk-btn-hover)] transition-all cursor-pointer shadow-xs"
+            className="flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-xs font-medium hover:bg-[var(--nk-btn-hover)] transition-all cursor-pointer shadow-xs"
           >
             <PenLine className="w-3.5 h-3.5" />
             <span>Tulis</span>

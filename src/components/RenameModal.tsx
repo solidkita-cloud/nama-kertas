@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Check } from 'lucide-react';
 
 interface RenameModalProps {
@@ -16,7 +16,15 @@ export const RenameModal: React.FC<RenameModalProps> = ({
 }) => {
   const [name, setName] = useState(currentName);
 
+  useEffect(() => {
+    if (isOpen) {
+      setName(currentName);
+    }
+  }, [isOpen, currentName]);
+
   if (!isOpen) return null;
+
+  const isFirstTime = !currentName.trim();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,7 +38,9 @@ export const RenameModal: React.FC<RenameModalProps> = ({
       <div className="max-w-md w-full p-7 rounded-2xl border border-[var(--nk-border)] bg-[var(--nk-card)] text-[var(--nk-ink)] shadow-xl space-y-5">
         <div className="flex items-center justify-between pb-3 border-b border-[var(--nk-divider)]">
           <div>
-            <h3 className="font-serif text-xl font-bold">Ganti Nama Kertas</h3>
+            <h3 className="font-serif text-xl font-bold">
+              {isFirstTime ? 'Pasang Nama Kertas' : 'Ganti Nama Kertas'}
+            </h3>
             <p className="text-xs text-[var(--nk-muted)] mt-0.5">
               Identitas samaran yang hidup di lembaran kertas.
             </p>
@@ -46,18 +56,20 @@ export const RenameModal: React.FC<RenameModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--nk-muted)] mb-1.5">
-              Nama Kertas Kamu
+              Nama Kertas Kamu <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
+              required
+              maxLength={80}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: pena hijau, semauku, penjaga pantai..."
+              placeholder="Contoh: senja di beranda, penunggu hujan, suara pelan..."
               className="w-full px-4 py-2.5 rounded-xl border border-[var(--nk-border-strong)] font-serif text-sm outline-none focus:border-[var(--nk-ink)] transition-colors bg-[var(--nk-surface)] text-[var(--nk-ink)]"
               autoFocus
             />
             <p className="text-[11px] text-[var(--nk-faint)] mt-1.5">
-              Nama ini yang akan muncul di semua tulisan dan balasanmu. Bukan nama aslimu.
+              Wajib diisi sebelum menulis atau membalas surat. Bukan nama aslimu.
             </p>
           </div>
 

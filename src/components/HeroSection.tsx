@@ -36,7 +36,7 @@ const SITUASI_QUOTES: SituasiQuote[] = [
     situationHeader: 'KALA SENJA TIBA',
     situationSubtext: 'Lepaskan beban yang menggelayut di pundak. Biar kertas yang menampungnya.',
     quote: '“Rindu yang paling sunyi adalah rindu pada diri kita sendiri di masa lalu—sebelum semua hal menjadi begitu rumit.”',
-    author: '— PENA HIJAU',
+    author: '— KERTAS SENJA',
   },
   {
     situationHeader: 'DI ANTARA DUA WAKTU',
@@ -124,6 +124,17 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div className="pt-4 space-y-1 text-xs text-[var(--nk-faint)] leading-relaxed font-sans">
             <p>Tanpa angka like. Tanpa jumlah pengikut. Tanpa notifikasi yang kedip-kedip.</p>
             <p className="italic font-serif">Kosongnya adalah bagian dari desain — jeda napas.</p>
+            <p className="pt-1.5">
+              <a
+                href="https://www.instagram.com/nama.kertas?cnvx=YmFlZTdjenQxdzgx"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[var(--nk-muted)] hover:text-[var(--nk-ink)] underline decoration-dotted underline-offset-4 transition-colors"
+              >
+                <span>Singgah juga di Instagram @nama.kertas</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </p>
           </div>
         </div>
 

@@ -7,8 +7,9 @@ interface ThreadRepliesProps {
   storyId: string;
   replies: Reply[];
   currentUser: UserType;
-  onAddReply: (storyId: string, parentReplyId: string | null, tier: 1 | 2 | 3, content: string) => void;
+  onAddReply: (storyId: string, parentReplyId: string | null, tier: 1 | 2 | 3, content: string, paperNameOverride?: string) => void;
   onReportReply?: (reply: Reply, reason: string) => void;
+  onSetPaperName?: (newName: string) => void;
   isNightMode: boolean;
   allowReplies: boolean;
 }
@@ -21,14 +22,20 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
   currentUser,
   onAddReply,
   onReportReply,
+  onSetPaperName,
   isNightMode,
   allowReplies,
 }) => {
   const [replyingTo, setReplyingTo] = useState<{ id: string; paperName: string; tier: 1 | 2 } | null>(null);
   const [replyContent, setReplyContent] = useState('');
+  const [inlinePaperName, setInlinePaperName] = useState(currentUser.paperName || '');
   const [reportSuccess, setReportSuccess] = useState<string | null>(null);
   const [replyBlockedError, setReplyBlockedError] = useState<string | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    setInlinePaperName(currentUser.paperName || '');
+  }, [currentUser.paperName]);
 
   useEffect(() => {
     const checkCooldown = () => {
@@ -50,9 +57,14 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
     e.preventDefault();
     if (!replyContent.trim()) return;
 
-    if (!currentUser.isLoggedIn) {
-      alert('Kamu perlu memiliki akun Nama Kertas untuk membalas surat.');
+    const finalPaperName = (currentUser.paperName || inlinePaperName).trim();
+    if (!finalPaperName) {
+      setReplyBlockedError('Isi dulu Nama Kertas (nama samaranmu) sebelum meninggalkan balasan.');
       return;
+    }
+
+    if (!currentUser.paperName.trim() && onSetPaperName) {
+      onSetPaperName(finalPaperName);
     }
 
     if (cooldownSeconds > 0) {
@@ -61,7 +73,7 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
     }
 
     // LAYERED MODERATION CHECK ON REPLIES
-    const modResult = inspectContent('', replyContent);
+    const modResult = inspectContent(finalPaperName, replyContent);
     if (modResult.isQuarantined) {
       setReplyBlockedError(
         `Balasan tertahan di karantina karena terdeteksi memuat ${modResult.categoryLabel} (${modResult.matchedKeywords.join(', ')}). Di Nama Kertas, percakapan harus bebas dari unsur terlarang.`
@@ -75,9 +87,9 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
 
     if (replyingTo) {
       const nextTier = (replyingTo.tier + 1) as 2 | 3;
-      onAddReply(storyId, replyingTo.id, nextTier, replyContent.trim());
+      onAddReply(storyId, replyingTo.id, nextTier, replyContent.trim(), finalPaperName);
     } else {
-      onAddReply(storyId, null, 1, replyContent.trim());
+      onAddReply(storyId, null, 1, replyContent.trim(), finalPaperName);
     }
 
     setReplyContent('');
@@ -153,10 +165,24 @@ export const ThreadReplies: React.FC<ThreadRepliesProps> = ({
                 className="w-full bg-transparent resize-none border-none outline-none font-serif text-sm leading-relaxed placeholder:opacity-40"
               />
 
-              <div className="flex items-center justify-between pt-3 border-t border-current/10 text-xs font-serif">
-                <span className="opacity-60 text-[11px]">
-                  Dari: <em>{currentUser.paperName}</em>
-                </span>
+              <div className="flex items-center justify-between gap-3 flex-wrap pt-3 border-t border-current/10 text-xs font-serif">
+                {currentUser.paperName.trim() ? (
+                  <span className="opacity-60 text-[11px]">
+                    Dari: <em>{currentUser.paperName}</em>
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-2 flex-1 min-w-[180px]">
+                    <span className="opacity-65 text-[11px] shrink-0">Nama kertas*:</span>
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={inlinePaperName}
+                      onChange={(e) => setInlinePaperName(e.target.value)}
+                      placeholder="Isi nama samaranmu..."
+                      className="flex-1 bg-transparent border-b border-current/30 focus:border-current outline-none text-xs py-0.5 font-serif placeholder:opacity-45"
+                    />
+                  </div>
+                )}
 
                 <button
                   type="submit"

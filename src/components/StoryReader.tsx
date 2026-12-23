@@ -1,8 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ArrowRight, Bookmark, Clock, Lock, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Music, Trash2, Share2, Check, PenLine } from 'lucide-react';
+import React, { useState, useEffect, Suspense } from 'react';
+import { ArrowLeft, ArrowRight, Bookmark, Clock, Lock, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Music, Trash2, Share2, Check, PenLine, Image as ImageIcon } from 'lucide-react';
 import { type Story, type Reply, type User as UserType, RASA_DETAILS } from '../types';
 import { audioEngine } from '../utils/audioEngine';
 import { ThreadReplies } from './ThreadReplies';
+
+const ShareCardModal = React.lazy(() =>
+  import('./ShareCardModal').then((m) => ({ default: m.ShareCardModal }))
+);
 
 interface StoryReaderProps {
   story: Story;
@@ -11,8 +15,9 @@ interface StoryReaderProps {
   myPublishedStoryIds?: string[];
   onBack: () => void;
   onToggleSave: (storyId: string) => void;
-  onAddReply: (storyId: string, parentReplyId: string | null, tier: 1 | 2 | 3, content: string) => void;
+  onAddReply: (storyId: string, parentReplyId: string | null, tier: 1 | 2 | 3, content: string, paperNameOverride?: string) => void;
   onReportReply?: (reply: Reply, reason: string) => void;
+  onSetPaperName?: (newName: string) => void;
   onRequestLogin: () => void;
   onDeleteStory?: (storyId: string) => void;
   onEditStory?: (story: Story) => void;
@@ -24,6 +29,9 @@ interface StoryReaderProps {
   onNavigateStory?: (story: Story) => void;
 }
 
+const FONT_SIZE_KEY = 'nama_kertas_font_size_v1';
+type ReaderFontSize = 'SM' | 'MD' | 'LG';
+
 export const StoryReader: React.FC<StoryReaderProps> = ({
   story,
   replies,
@@ -33,6 +41,7 @@ export const StoryReader: React.FC<StoryReaderProps> = ({
   onToggleSave,
   onAddReply,
   onReportReply,
+  onSetPaperName,
   onRequestLogin,
   onDeleteStory,
   onEditStory,
@@ -45,6 +54,11 @@ export const StoryReader: React.FC<StoryReaderProps> = ({
 }) => {
   const [showReplies, setShowReplies] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [isShareCardOpen, setIsShareCardOpen] = useState(false);
+  const [fontSize, setFontSize] = useState<ReaderFontSize>(() => {
+    const saved = localStorage.getItem(FONT_SIZE_KEY);
+    return saved === 'SM' || saved === 'LG' ? saved : 'MD';
+  });
   const rasaMeta = RASA_DETAILS[story.rasa];
   // Penulis asli: hanya jika ID cerita tercatat di perangkat ini ATAU (ID unik user dan nama kertas cocok secara bersamaan)
   const isAuthor = Boolean(
@@ -92,7 +106,19 @@ export const StoryReader: React.FC<StoryReaderProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [prevStory, nextStory, onNavigateStory]);
 
-  const isRestricted = story.visibility === 'MEMBERS_ONLY' && !currentUser.isLoggedIn;
+  const handleFontChange = (nextSize: ReaderFontSize) => {
+    setFontSize(nextSize);
+    localStorage.setItem(FONT_SIZE_KEY, nextSize);
+  };
+
+  const bodyFontClass =
+    fontSize === 'SM'
+      ? 'text-base sm:text-[17px]'
+      : fontSize === 'LG'
+        ? 'text-xl sm:text-[23px]'
+        : 'text-lg sm:text-xl';
+
+  const isRestricted = story.visibility === 'MEMBERS_ONLY' && !currentUser.paperName.trim();
   const storyIndexBadge =
     currentIndex >= 0 && totalStories > 0 ? `${currentIndex + 1} dari ${totalStories}` : null;
 
@@ -166,6 +192,15 @@ export const StoryReader: React.FC<StoryReaderProps> = ({
           )}
 
           <button
+            onClick={() => setIsShareCardOpen(true)}
+            title="Buat kartu estetik untuk Instagram Story / Feed"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--nk-border-strong)] bg-[var(--nk-card)] text-xs font-medium text-[var(--nk-text)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
+          >
+            <ImageIcon className="w-3.5 h-3.5" />
+            <span>Kartu IG</span>
+          </button>
+
+          <button
             onClick={handleCopyShareLink}
             title="Salin tautan khusus ke surat ini"
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--nk-border-strong)] bg-[var(--nk-card)] text-xs font-medium text-[var(--nk-text)] hover:bg-[var(--nk-hover)] transition-colors cursor-pointer"
@@ -199,7 +234,32 @@ export const StoryReader: React.FC<StoryReaderProps> = ({
             <span>{rasaMeta.label}</span>
           </div>
 
-          <div className="flex items-center gap-4 text-[var(--nk-muted)] flex-wrap">
+          <div className="flex items-center gap-3 sm:gap-4 text-[var(--nk-muted)] flex-wrap">
+            {/* Ukuran Huruf */}
+            <div className="inline-flex items-center rounded-full border border-[var(--nk-border)] bg-[var(--nk-surface)] px-1 py-0.5 text-[11px]" title="Atur ukuran teks bacaan">
+              <button
+                type="button"
+                onClick={() => handleFontChange('SM')}
+                className={`px-2 py-0.5 rounded-full cursor-pointer transition-colors ${fontSize === 'SM' ? 'bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] font-bold' : 'hover:text-[var(--nk-ink)]'}`}
+              >
+                A-
+              </button>
+              <button
+                type="button"
+                onClick={() => handleFontChange('MD')}
+                className={`px-2 py-0.5 rounded-full cursor-pointer transition-colors ${fontSize === 'MD' ? 'bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] font-bold' : 'hover:text-[var(--nk-ink)]'}`}
+              >
+                A
+              </button>
+              <button
+                type="button"
+                onClick={() => handleFontChange('LG')}
+                className={`px-2 py-0.5 rounded-full cursor-pointer transition-colors ${fontSize === 'LG' ? 'bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] font-bold' : 'hover:text-[var(--nk-ink)]'}`}
+              >
+                A+
+              </button>
+            </div>
+
             <span className="flex items-center gap-1">
               <Clock className="w-3.5 h-3.5" />
               <span>{story.readingTimeMinutes} mnt baca</span>
@@ -236,11 +296,11 @@ export const StoryReader: React.FC<StoryReaderProps> = ({
               onClick={onRequestLogin}
               className="mt-2 px-5 py-2 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-xs font-medium cursor-pointer"
             >
-              Masuk / Buat Nama Kertas
+              Pasang Nama Kertas
             </button>
           </div>
         ) : (
-          <div className="font-serif text-lg sm:text-xl text-[var(--nk-body)] leading-[2.1] space-y-6 pt-2 text-justify sm:text-left">
+          <div className={`font-serif ${bodyFontClass} text-[var(--nk-body)] leading-[2.1] space-y-6 pt-2 text-justify sm:text-left transition-all`}>
             {story.content.split('\n\n').map((paragraph, idx) => (
               <p key={idx} className="whitespace-pre-wrap">
                 {paragraph}
@@ -340,12 +400,24 @@ export const StoryReader: React.FC<StoryReaderProps> = ({
               currentUser={currentUser}
               onAddReply={onAddReply}
               onReportReply={onReportReply}
+              onSetPaperName={onSetPaperName}
               isNightMode={isNightMode}
               allowReplies={story.allowReplies}
             />
           </div>
         )}
       </section>
+
+      {isShareCardOpen && (
+        <Suspense fallback={null}>
+          <ShareCardModal
+            isOpen={isShareCardOpen}
+            onClose={() => setIsShareCardOpen(false)}
+            story={story}
+            initialNightMode={isNightMode}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

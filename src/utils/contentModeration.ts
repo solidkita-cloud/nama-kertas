@@ -189,7 +189,6 @@ const DICTIONARIES: Record<
     description: 'Kata-kata umpatan kasar, makian, atau bahasa merendahkan.',
     words: [
       'tolol',
-      'bodoh',
       'goblok',
       'bego',
       'dungu',
@@ -330,4 +329,14 @@ export function inspectContent(title: string, content: string): ModerationResult
     matchedKeywords: [],
     reasonText: 'Konten bersih dan lolos verifikasi berlapis.',
   };
+}
+
+// Soft Warning untuk kata reflektif ringan (tidak memblokir penulisan)
+export function checkSoftWarning(title: string, content: string): string[] {
+  const tokens = normalizeForModeration(`${title} ${content}`)
+    .replace(/[^\w\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const mildWords = ['bodoh', 'gila', 'brengsek', 'sialan'];
+  return mildWords.filter((w) => tokens.includes(w));
 }

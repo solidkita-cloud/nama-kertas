@@ -35,9 +35,21 @@ export const BottomPhilosophyCards: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <footer className="pt-8 border-t border-[var(--nk-border-soft)] flex flex-col sm:flex-row items-center justify-between text-xs text-[var(--nk-muted)] gap-2">
-          <div className="font-serif font-bold text-sm text-[var(--nk-ink)]">
-            Nama Kertas
+        <footer className="pt-8 border-t border-[var(--nk-border-soft)] flex flex-col sm:flex-row items-center justify-between text-xs text-[var(--nk-muted)] gap-3">
+          <div className="flex items-center gap-3 flex-wrap justify-center sm:justify-start">
+            <span className="font-serif font-bold text-sm text-[var(--nk-ink)]">
+              Nama Kertas
+            </span>
+            <span className="opacity-40">•</span>
+            <a
+              href="https://www.instagram.com/nama.kertas?cnvx=YmFlZTdjenQxdzgx"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--nk-border)] bg-[var(--nk-surface-soft)] text-[var(--nk-ink)] hover:bg-[var(--nk-hover)] transition-colors font-medium"
+            >
+              <span>Instagram @nama.kertas</span>
+              <span aria-hidden="true">↗</span>
+            </a>
           </div>
           <div className="font-serif italic">
             Tulis aja. Biar kertas yang kenal kamu.

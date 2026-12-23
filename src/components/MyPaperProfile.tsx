@@ -72,7 +72,7 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
               Lemari Kertas
             </span>
             <h2 className="text-3xl font-bold tracking-tight mt-0.5 text-[var(--nk-ink)]">
-              {currentUser.paperName}
+              {currentUser.paperName.trim() || 'Nama kertas belum dipasang'}
             </h2>
           </div>
         </div>
@@ -110,12 +110,16 @@ export const MyPaperProfile: React.FC<MyPaperProfileProps> = ({
             </form>
           ) : (
             <div className="flex items-center justify-between text-[var(--nk-muted)] text-[11px]">
-              <span>Diperbarui: {currentUser.paperNameLastChanged}</span>
+              <span>
+                {currentUser.paperName.trim()
+                  ? `Diperbarui: ${currentUser.paperNameLastChanged}`
+                  : 'Pasang nama samaran dulu sebelum menulis atau membalas surat.'}
+              </span>
               <button
                 onClick={() => setIsEditingName(true)}
                 className="hover:underline text-[var(--nk-ink)] font-medium cursor-pointer"
               >
-                Ganti Nama Kertas
+                {currentUser.paperName.trim() ? 'Ganti Nama Kertas' : 'Pasang Nama Kertas'}
               </button>
             </div>
           )}
