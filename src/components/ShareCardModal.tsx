@@ -54,18 +54,18 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   const [selectedParagraphIdx, setSelectedParagraphIdx] = useState(0);
   const [customExcerpt, setCustomExcerpt] = useState(() => {
     const first = paragraphs[0] || story.content;
-    return first.length > 260 ? `${first.slice(0, 257).trim()}...` : first;
+    return first.length > 360 ? `${first.slice(0, 357).trim()}...` : first;
   });
   const [ratio, setRatio] = useState<CardRatio>('STORY');
   const [theme, setTheme] = useState<CardTheme>(initialNightMode ? 'NIGHT' : 'CREAM');
-  const [downloaded, setDownloaded] = useState(false);
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (isOpen) {
       const p = paragraphs[selectedParagraphIdx] || story.content;
-      setCustomExcerpt(p.length > 260 ? `${p.slice(0, 257).trim()}...` : p);
-      setDownloaded(false);
+      setCustomExcerpt(p.length > 360 ? `${p.slice(0, 357).trim()}...` : p);
+      setActionStatus(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, story.id]);
@@ -157,7 +157,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     // Excerpt body
     ctx.fillStyle = bodyCol;
     ctx.font = 'italic 38px Lora, Georgia, serif';
-    const maxBodyLines = ratio === 'STORY' ? 12 : 7;
+    const maxBodyLines = ratio === 'STORY' ? 15 : 9;
     const excerptLines = wrapLines(ctx, customExcerpt.trim(), innerWidth).slice(0, maxBodyLines);
     for (const line of excerptLines) {
       if (line === '') {
@@ -213,8 +213,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     a.download = `namakertas-${safeSlug || 'kartu'}.png`;
     a.click();
     URL.revokeObjectURL(url);
-    setDownloaded(true);
-    setTimeout(() => setDownloaded(false), 2500);
+    setActionStatus('Kartu (.png) berhasil diunduh ke folder Download perangkatmu. Siap diunggah ke IG Story / Feed!');
   };
 
   const handleNativeShare = async () => {
@@ -229,6 +228,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
           title: story.title,
           text: `"${story.title}" — ${story.authorPaperName} di Nama Kertas (${window.location.origin}/?surat=${encodeURIComponent(story.id)})`,
         });
+        setActionStatus('Menu berbagi perangkat dibuka.');
         return;
       } catch {
         // User canceled or browser blocked, fallback to download
@@ -341,7 +341,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
                       onClick={() => {
                         setSelectedParagraphIdx(idx);
                         const p = paragraphs[idx];
-                        setCustomExcerpt(p.length > 260 ? `${p.slice(0, 257).trim()}...` : p);
+                        setCustomExcerpt(p.length > 360 ? `${p.slice(0, 357).trim()}...` : p);
                       }}
                       className={`px-2.5 py-1 rounded-full border text-[11px] cursor-pointer ${
                         selectedParagraphIdx === idx
@@ -362,7 +362,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
               </label>
               <textarea
                 rows={4}
-                maxLength={280}
+                maxLength={380}
                 value={customExcerpt}
                 onChange={(e) => setCustomExcerpt(e.target.value)}
                 className="w-full p-3 rounded-xl border border-[var(--nk-border-strong)] bg-[var(--nk-surface)] text-[var(--nk-body)] font-serif text-xs leading-relaxed outline-none focus:border-[var(--nk-ink)]"
@@ -372,14 +372,21 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
               </span>
             </div>
 
+            {actionStatus && (
+              <div className="p-3 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-900 text-[11px] flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{actionStatus}</span>
+              </div>
+            )}
+
             <div className="flex items-center gap-2.5 pt-2 flex-wrap">
               <button
                 type="button"
                 onClick={handleDownload}
                 className="flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[var(--nk-btn-bg)] text-[var(--nk-btn-text)] text-xs font-medium hover:bg-[var(--nk-btn-hover)] cursor-pointer shadow-xs"
               >
-                {downloaded ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Download className="w-3.5 h-3.5" />}
-                <span>{downloaded ? 'Gambar Tersimpan' : 'Unduh Kartu (.png)'}</span>
+                {actionStatus ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Download className="w-3.5 h-3.5" />}
+                <span>Unduh Kartu (.png)</span>
               </button>
 
               <button

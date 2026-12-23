@@ -16,9 +16,9 @@ export const AgeGateModal: React.FC<AgeGateModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-300 overflow-y-auto">
       <div
-        className={`max-w-md w-full p-8 rounded-2xl border font-serif transition-all shadow-2xl ${
+        className={`max-w-md w-full p-6 sm:p-8 rounded-2xl border font-serif transition-all shadow-2xl my-auto ${
           isNightMode
             ? 'bg-[#1B2942] border-[#2B3D5E] text-[#F5EFE4]'
             : 'bg-[#FAF7F0] border-[#E2D8C3] text-[#1E1C1A]'

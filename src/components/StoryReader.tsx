@@ -1,12 +1,9 @@
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, Bookmark, Clock, Lock, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Music, Trash2, Share2, Check, PenLine, Image as ImageIcon } from 'lucide-react';
 import { type Story, type Reply, type User as UserType, RASA_DETAILS } from '../types';
 import { audioEngine } from '../utils/audioEngine';
 import { ThreadReplies } from './ThreadReplies';
-
-const ShareCardModal = React.lazy(() =>
-  import('./ShareCardModal').then((m) => ({ default: m.ShareCardModal }))
-);
+import { ShareCardModal } from './ShareCardModal';
 
 interface StoryReaderProps {
   story: Story;
@@ -409,14 +406,12 @@ export const StoryReader: React.FC<StoryReaderProps> = ({
       </section>
 
       {isShareCardOpen && (
-        <Suspense fallback={null}>
-          <ShareCardModal
-            isOpen={isShareCardOpen}
-            onClose={() => setIsShareCardOpen(false)}
-            story={story}
-            initialNightMode={isNightMode}
-          />
-        </Suspense>
+        <ShareCardModal
+          isOpen={isShareCardOpen}
+          onClose={() => setIsShareCardOpen(false)}
+          story={story}
+          initialNightMode={isNightMode}
+        />
       )}
     </div>
   );
