@@ -104,6 +104,20 @@ export function deleteLocalDraft(draftId: string): void {
   localStorage.setItem(LOCAL_DRAFTS_KEY, JSON.stringify(updated));
 }
 
+// Helper Anti-Duplikasi: hindari duplikasi cerita identik tanpa menyingkirkan cerita berbeda yang sama-sama "Tanpa Judul"
+export function dedupeStories<T extends Pick<Story, 'title' | 'authorPaperName' | 'content'>>(list: T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter((story) => {
+    const titlePart = (story.title || '').trim().toLowerCase();
+    const authorPart = (story.authorPaperName || '').trim().toLowerCase();
+    const contentPart = (story.content || '').trim().slice(0, 120).toLowerCase();
+    const key = `${titlePart}___${authorPart}___${contentPart}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 // 1. Fetch Stories (Firestore with Initial Seeding & Offline Fallback)
 export async function getStories(): Promise<Story[]> {
   if (isFirebaseConfigured && db) {
@@ -122,17 +136,7 @@ export async function getStories(): Promise<Story[]> {
         // Urutkan berdasarkan serverCreatedAt terbaru (kronologis asli)
         rawList.sort((a, b) => (b.serverCreatedAt?.seconds || 0) - (a.serverCreatedAt?.seconds || 0));
 
-        // Anti-Duplikasi: pastikan tidak ada cerita yang muncul ganda (berdasarkan judul + nama kertas)
-        const seen = new Set<string>();
-        const uniqueList: Story[] = [];
-        for (const story of rawList) {
-          const key = `${(story.title || '').trim().toLowerCase()}___${(story.authorPaperName || '').trim().toLowerCase()}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            uniqueList.push(story);
-          }
-        }
-        return uniqueList;
+        return dedupeStories(rawList);
       } else {
         // First-time seed into Firestore menggunakan ID deterministik (setDoc) agar tidak pernah menduplikasi
         for (const story of INITIAL_STORIES) {
@@ -157,13 +161,7 @@ export async function getStories(): Promise<Story[]> {
   if (saved) {
     try {
       const parsed: Story[] = JSON.parse(saved);
-      const seen = new Set<string>();
-      return parsed.filter((story) => {
-        const key = `${(story.title || '').trim().toLowerCase()}___${(story.authorPaperName || '').trim().toLowerCase()}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
+      return dedupeStories(parsed);
     } catch {
       // fallback
     }

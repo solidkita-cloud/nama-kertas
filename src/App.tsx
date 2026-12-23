@@ -38,17 +38,11 @@ import {
   getLocalDrafts,
   getSavedStoryIds,
   setSavedStoryIds,
+  dedupeStories,
 } from './services/storyService';
 
 function sanitizeStories(list: Story[], savedIds: string[] = []): Story[] {
-  // Deduplikasi awal: hilangkan cerita ganda (berdasarkan judul + nama kertas)
-  const seen = new Set<string>();
-  const uniqueList = list.filter((story) => {
-    const key = `${(story.title || '').trim().toLowerCase()}___${(story.authorPaperName || '').trim().toLowerCase()}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const uniqueList = dedupeStories(list);
 
   return uniqueList.map((story) => {
     const withSaved = { ...story, isSaved: savedIds.includes(story.id) };

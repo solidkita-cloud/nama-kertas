@@ -1,0 +1,324 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Nama Kertas)
+// ===============================================================
+//
+// Platform Note:
+//   Nama Kertas currently operates without Firebase Authentication
+//   (request.auth == null). Consequently, ownership and admin/kurator
+//   identities cannot be cryptographically enforced by Firestore yet.
+//   These rules enforce strict schema validation, enum/type safety,
+//   payload size bounds (anti-DoS), immutable metadata protection,
+//   and explicit rejection of DRAFT stories and unknown collections.
+//
+// Collection: stories
+// Document ID: Auto-generated ID or deterministic seed ID (e.g. 'story-gunjing-1')
+// Fields:
+//   - id: string (optional; present on seeded docs, must match document ID, 1..128 chars, immutable)
+//   - authorPaperName: string (required, 1..80 chars)
+//   - authorId: string (required, 1..128 chars, immutable on update)
+//   - title: string (required, 1..200 chars)
+//   - content: string (required, 1..50000 chars)
+//   - rasa: string (required, enum: 'KALUT' | 'GUNJING' | 'HARDIK' | 'RINDU' | 'TENANG')
+//   - musicTheme: string (required, enum: 'Sepi Pelan' | 'Hujan Pelan' | 'Angin Sunyi' | 'Biru Malam' | 'Kertas Pagi')
+//   - visibility: string (required, enum: 'PUBLIC' | 'MEMBERS_ONLY' | 'QUARANTINED'; 'DRAFT' forbidden)
+//   - allowReplies: bool (required)
+//   - readingTimeMinutes: int (required, 1..120)
+//   - createdAt: string (required, 1..80 chars, immutable on update)
+//   - updatedAt: string (optional, 1..80 chars)
+//   - isSaved: bool (required)
+//   - quarantineDetails: map | null (optional; if non-null, requires visibility == 'QUARANTINED' and strict map schema)
+//   - serverCreatedAt: timestamp (optional on create/seed; if present on create must equal request.time, immutable on update)
+//
+// Collection: replies
+// Document ID: Auto-generated ID
+// Fields:
+//   - storyId: string (required, 1..128 chars)
+//   - authorPaperName: string (required, 1..80 chars)
+//   - authorId: string (required, 1..128 chars)
+//   - parentReplyId: string | null (required; null when tier == 1, non-empty string 1..128 chars when tier in [2, 3])
+//   - tier: int (required, enum: 1 | 2 | 3)
+//   - content: string (required, 1..5000 chars)
+//   - createdAt: string (required, 1..80 chars)
+//   - serverCreatedAt: timestamp (required, must equal request.time)
+//
+// Collection: reports
+// Document ID: Auto-generated ID
+// Fields:
+//   - replyId: string (required, 1..128 chars)
+//   - storyId: string (required, 1..128 chars)
+//   - storyTitle: string (required, 1..200 chars)
+//   - replyContent: string (required, 1..5000 chars)
+//   - replyAuthorPaperName: string (required, 1..80 chars)
+//   - reporterPaperName: string (required, 1..80 chars)
+//   - reason: string (required, 1..500 chars)
+//   - createdAt: string (required, 1..80 chars)
+//   - serverCreatedAt: timestamp (required, must equal request.time)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isNonEmptyString(data[field], minLen, maxLen);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidQuarantineDetails(details) {
+      return details is map &&
+             hasRequiredFields(details, [
+               'category',
+               'categoryLabel',
+               'reason',
+               'matchedWords',
+               'quarantinedAt'
+             ]) &&
+             hasOnlyAllowedFields(details, [
+               'category',
+               'categoryLabel',
+               'reason',
+               'matchedWords',
+               'quarantinedAt'
+             ]) &&
+             details.category is string &&
+             details.category in [
+               'SARA',
+               'JUDOL',
+               'PORNO',
+               'UJARAN_KEBENCIAN',
+               'KATA_KOTOR',
+               'DOXXING',
+               'TERLARANG'
+             ] &&
+             isNonEmptyString(details.categoryLabel, 1, 100) &&
+             isNonEmptyString(details.reason, 1, 1000) &&
+             details.matchedWords is list &&
+             details.matchedWords.size() <= 50 &&
+             (
+               details.matchedWords.size() == 0 ||
+               isNonEmptyString(details.matchedWords[0], 1, 100)
+             ) &&
+             isNonEmptyString(details.quarantinedAt, 1, 80);
+    }
+
+    function isValidStory(data, storyId) {
+      return hasRequiredFields(data, [
+               'authorPaperName',
+               'authorId',
+               'title',
+               'content',
+               'rasa',
+               'musicTheme',
+               'visibility',
+               'allowReplies',
+               'readingTimeMinutes',
+               'createdAt',
+               'isSaved'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id',
+               'authorPaperName',
+               'authorId',
+               'title',
+               'content',
+               'rasa',
+               'musicTheme',
+               'visibility',
+               'allowReplies',
+               'readingTimeMinutes',
+               'createdAt',
+               'updatedAt',
+               'isSaved',
+               'quarantineDetails',
+               'serverCreatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 128) && data.id == storyId)) &&
+             isNonEmptyString(data.authorPaperName, 1, 80) &&
+             isNonEmptyString(data.authorId, 1, 128) &&
+             isNonEmptyString(data.title, 1, 200) &&
+             isNonEmptyString(data.content, 1, 50000) &&
+             data.rasa is string &&
+             data.rasa in ['KALUT', 'GUNJING', 'HARDIK', 'RINDU', 'TENANG'] &&
+             data.musicTheme is string &&
+             data.musicTheme in [
+               'Sepi Pelan',
+               'Hujan Pelan',
+               'Angin Sunyi',
+               'Biru Malam',
+               'Kertas Pagi'
+             ] &&
+             data.visibility is string &&
+             // Drafts must remain local-only and never be persisted to Firestore.
+             data.visibility in ['PUBLIC', 'MEMBERS_ONLY', 'QUARANTINED'] &&
+             data.allowReplies is bool &&
+             data.readingTimeMinutes is int &&
+             data.readingTimeMinutes >= 1 &&
+             data.readingTimeMinutes <= 120 &&
+             isNonEmptyString(data.createdAt, 1, 80) &&
+             isOptionalString(data, 'updatedAt', 1, 80) &&
+             data.isSaved is bool &&
+             (
+               !('quarantineDetails' in data) ||
+               data.quarantineDetails == null ||
+               (
+                 data.visibility == 'QUARANTINED' &&
+                 isValidQuarantineDetails(data.quarantineDetails)
+               )
+             );
+    }
+
+    function isValidReply(data) {
+      return hasRequiredFields(data, [
+               'storyId',
+               'authorPaperName',
+               'authorId',
+               'parentReplyId',
+               'tier',
+               'content',
+               'createdAt',
+               'serverCreatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'storyId',
+               'authorPaperName',
+               'authorId',
+               'parentReplyId',
+               'tier',
+               'content',
+               'createdAt',
+               'serverCreatedAt'
+             ]) &&
+             isNonEmptyString(data.storyId, 1, 128) &&
+             isNonEmptyString(data.authorPaperName, 1, 80) &&
+             isNonEmptyString(data.authorId, 1, 128) &&
+             data.tier is int &&
+             data.tier in [1, 2, 3] &&
+             (
+               (data.tier == 1 && data.parentReplyId == null) ||
+               (data.tier in [2, 3] && isNonEmptyString(data.parentReplyId, 1, 128))
+             ) &&
+             isNonEmptyString(data.content, 1, 5000) &&
+             isNonEmptyString(data.createdAt, 1, 80) &&
+             data.serverCreatedAt is timestamp &&
+             data.serverCreatedAt == request.time;
+    }
+
+    function isValidReport(data) {
+      return hasRequiredFields(data, [
+               'replyId',
+               'storyId',
+               'storyTitle',
+               'replyContent',
+               'replyAuthorPaperName',
+               'reporterPaperName',
+               'reason',
+               'createdAt',
+               'serverCreatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'replyId',
+               'storyId',
+               'storyTitle',
+               'replyContent',
+               'replyAuthorPaperName',
+               'reporterPaperName',
+               'reason',
+               'createdAt',
+               'serverCreatedAt'
+             ]) &&
+             isNonEmptyString(data.replyId, 1, 128) &&
+             isNonEmptyString(data.storyId, 1, 128) &&
+             isNonEmptyString(data.storyTitle, 1, 200) &&
+             isNonEmptyString(data.replyContent, 1, 5000) &&
+             isNonEmptyString(data.replyAuthorPaperName, 1, 80) &&
+             isNonEmptyString(data.reporterPaperName, 1, 80) &&
+             isNonEmptyString(data.reason, 1, 500) &&
+             isNonEmptyString(data.createdAt, 1, 80) &&
+             data.serverCreatedAt is timestamp &&
+             data.serverCreatedAt == request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Stories: unfiltered collection read required by getStories()
+    match /stories/{storyId} {
+      allow read: if true;
+
+      allow create: if isValidStory(request.resource.data, storyId) &&
+                       (
+                         !('serverCreatedAt' in request.resource.data) ||
+                         (
+                           request.resource.data.serverCreatedAt is timestamp &&
+                           request.resource.data.serverCreatedAt == request.time
+                         )
+                       );
+
+      allow update: if isValidStory(request.resource.data, storyId) &&
+                       areImmutableFieldsUnchanged([
+                         'id',
+                         'authorId',
+                         'createdAt',
+                         'serverCreatedAt'
+                       ]);
+
+      allow delete: if true;
+    }
+
+    // Replies: queried by where('storyId', '==', storyId); immutable once created
+    match /replies/{replyId} {
+      allow read: if true;
+
+      allow create: if isValidReply(request.resource.data);
+
+      allow update: if false;
+
+      allow delete: if true;
+    }
+
+    // Reports: moderation queue for kurator; immutable once created
+    match /reports/{reportId} {
+      allow read: if true;
+
+      allow create: if isValidReport(request.resource.data);
+
+      allow update: if false;
+
+      allow delete: if true;
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
