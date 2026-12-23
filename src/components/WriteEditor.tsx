@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Send, Save, Heart, ShieldAlert, X, FileEdit } from 'lucide-react';
 import {
   type Story,
@@ -82,6 +82,8 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
   const [autoSavedAt, setAutoSavedAt] = useState<string | null>(
     initialAutosave && (initialAutosave.title || initialAutosave.content) ? 'Dipulihkan dari ketikan terakhir' : null
   );
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   // Quarantine interception modal
   const [quarantineModal, setQuarantineModal] = useState<ModerationResult | null>(null);
@@ -133,6 +135,16 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
 
   const handleSubmit = (e: React.FormEvent, isDraft = false) => {
     e.preventDefault();
+
+    if (!isDraft && !title.trim()) {
+      setTitleError('Judul cerita wajib diisi sebelum ditaruh di kertas.');
+      titleInputRef.current?.focus();
+      titleInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    setTitleError(null);
+
     if (!content.trim()) {
       alert('Tulis dulu ceritamu sebelum ditaruh di kertas.');
       return;
@@ -319,19 +331,37 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({
           </div>
         )}
 
-        <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-6">
-          {/* Title */}
+        <form onSubmit={(e) => handleSubmit(e, false)} noValidate className="space-y-6">
+          {/* Title (Wajib) */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--nk-muted)] mb-1.5">
-              Judul Cerita (Opsional)
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--nk-muted)]">
+                Judul Cerita <span className="text-rose-500">*</span>
+              </label>
+              <span className="text-[11px] text-[var(--nk-faint)]">Wajib diisi ({title.trim().length}/200)</span>
+            </div>
             <input
+              ref={titleInputRef}
               type="text"
+              maxLength={200}
+              required
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Boleh dikosongkan..."
-              className="w-full px-4 py-3 rounded-xl border border-[var(--nk-border-strong)] font-serif text-lg font-bold text-[var(--nk-ink)] outline-none focus:border-[var(--nk-ink)] transition-colors bg-[var(--nk-surface-soft)]"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (titleError && e.target.value.trim()) setTitleError(null);
+              }}
+              placeholder="Tulis judul singkat untuk suratmu..."
+              className={`w-full px-4 py-3 rounded-xl border font-serif text-lg font-bold text-[var(--nk-ink)] outline-none transition-colors bg-[var(--nk-surface-soft)] ${
+                titleError
+                  ? 'border-rose-500 focus:border-rose-600'
+                  : 'border-[var(--nk-border-strong)] focus:border-[var(--nk-ink)]'
+              }`}
             />
+            {titleError && (
+              <p className="text-xs text-rose-600 font-medium mt-1.5">
+                {titleError}
+              </p>
+            )}
           </div>
 
           {/* 5 Rasa Selection */}

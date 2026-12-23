@@ -443,11 +443,16 @@ export function App() {
       year: 'numeric',
     }).format(new Date());
 
+    if (data.visibility !== 'DRAFT' && !data.title.trim()) {
+      alert('Judul cerita wajib diisi sebelum diterbitkan.');
+      return;
+    }
+
     const newStory: Story = {
       id: targetId,
       authorPaperName: existingPublished ? existingPublished.authorPaperName : currentUser.paperName,
       authorId: existingPublished ? existingPublished.authorId : currentUser.id,
-      title: data.title || 'Tanpa Judul',
+      title: data.title.trim() || 'Draf Tanpa Judul',
       content: data.content,
       rasa: data.rasa,
       musicTheme: musicMap[data.rasa],
